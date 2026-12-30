@@ -1,0 +1,4 @@
+# One tick commits. The following expansion cannot finish.
+A = 0
+start = INC(A, loop)
+loop = FORK(loop, HALT)

@@ -1,0 +1,6 @@
+# 两条流争夺唯一的一份 A。赢家在第二拍给自己的节点加一。
+A = 1
+左 = 0
+右 = 0
+
+start = FORK(DEC(A, INC(左, HALT), HALT), DEC(A, INC(右, HALT), HALT))

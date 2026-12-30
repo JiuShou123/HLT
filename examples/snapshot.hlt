@@ -1,0 +1,4 @@
+# INC cannot supply a DEC in the same tick.
+A = 0
+Miss = 0
+start = FORK(INC(A, HALT), DEC(A, HALT, INC(Miss, HALT)))

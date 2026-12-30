@@ -1,0 +1,23 @@
+# 星环 · 将 A 分成两束，再汇回起点
+A = 8
+B = 0
+C = 0
+D = 0
+E = 0
+
+start = DEC(A, NEXT, merge)
+    INC(B, NEXT)
+    DEC(A, NEXT, merge)
+    INC(C, start)
+
+merge = DEC(B, NEXT, right)
+    INC(D, merge)
+
+right = DEC(C, NEXT, back)
+    INC(E, right)
+
+back = DEC(D, NEXT, tail)
+    INC(A, back)
+
+tail = DEC(E, NEXT, start)
+    INC(A, tail)

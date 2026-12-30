@@ -1,0 +1,15 @@
+[package]
+name = "hlt-core"
+description = "A synchronous counter machine with random arbitration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+num-bigint = "0.4"
+getrandom = "0.3"

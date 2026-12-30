@@ -1,0 +1,5 @@
+A = 3
+B = 0
+
+start = DEC(A, NEXT, HALT)
+    INC(B, start)
