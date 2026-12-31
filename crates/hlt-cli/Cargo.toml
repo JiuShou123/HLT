@@ -15,3 +15,4 @@ workspace = true
 
 [dependencies]
 hlt-core = { path = "../hlt-core" }
+hlt-static = { path = "../hlt-static" }

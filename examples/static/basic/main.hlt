@@ -1,0 +1,10 @@
+USE(copy)
+USE(add)
+
+A, B = 3, 5
+C, D = 0
+
+start =
+    copy(A, C, NEXT)
+    add(B, C, NEXT)
+    copy(C, D, HALT)

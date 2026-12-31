@@ -1,0 +1,10 @@
+# 四格机。0 停机，1 增 A，2 减 A 或停机，3 增 B，4 回到第 0 格。
+USE(fetch)
+USE(decode)
+R0, R1, R2, R3 = 2, 3, 3, 4
+A = 5
+B, PC, IR = 0
+start = fetch(R0, R1, R2, R3, PC, IR, NEXT)
+    decode(IR, A, B, advance, rewind, HALT)
+advance = INC(PC, start)
+rewind = DEC(PC, rewind, start)

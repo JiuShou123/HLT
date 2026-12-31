@@ -1,8 +1,5 @@
 use crate::{BigUint, Op, Program, analysis};
-use std::{
-    collections::{HashMap, HashSet},
-    fmt,
-};
+use std::{collections::HashMap, fmt};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -15,41 +12,16 @@ impl fmt::Display for Diagnostic {
     }
 }
 impl std::error::Error for Diagnostic {}
-fn err(line: usize, message: impl Into<String>) -> Diagnostic {
+pub(crate) fn err(line: usize, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         line,
         message: message.into(),
     }
 }
 
-fn name(s: &str) -> bool {
-    let mut chars = s.chars();
-    chars.next().is_some_and(|c| c == '_' || c.is_alphabetic())
-        && chars.all(|c| c == '_' || c.is_alphanumeric())
-}
-fn reserved(s: &str) -> bool {
-    matches!(
-        s,
-        "HALT"
-            | "NEXT"
-            | "INC"
-            | "DEC"
-            | "FORK"
-            | "USE"
-            | "ARRAY"
-            | "DATA"
-            | "KEY"
-            | "DISPLAY"
-            | "JMP"
-            | "JZ"
-            | "JN"
-            | "INT"
-            | "MOD"
-    )
-}
+use crate::syntax::{self, Expr};
 
-struct Parser<'a> {
-    rest: &'a str,
+struct Lower<'a> {
     nodes: &'a HashMap<&'a str, usize>,
     labels: &'a HashMap<&'a str, usize>,
     next: Option<usize>,
@@ -57,89 +29,71 @@ struct Parser<'a> {
     code: &'a mut Vec<Op>,
     lines: &'a mut Vec<usize>,
 }
-impl<'a> Parser<'a> {
-    fn eat(&mut self, c: char) -> bool {
-        self.rest = self.rest.trim_start();
-        if let Some(r) = self.rest.strip_prefix(c) {
-            self.rest = r;
-            true
-        } else {
-            false
-        }
-    }
-    fn need(&mut self, c: char) -> Result<(), String> {
-        if self.eat(c) {
-            Ok(())
-        } else {
-            Err(format!("expected '{c}' near {}", self.rest))
-        }
-    }
-    fn token(&mut self) -> Result<&'a str, String> {
-        let s = self.rest.trim_start();
-        let n = s
-            .find(|c: char| c != '_' && !c.is_alphanumeric() && !c.is_alphabetic())
-            .unwrap_or(s.len());
-        let token = &s[..n];
-        if !name(token) {
-            return Err(format!("expected an identifier near {s}"));
-        }
-        self.rest = &s[n..];
-        Ok(token)
-    }
-    fn expr(&mut self, depth: usize, slot: Option<usize>) -> Result<usize, String> {
-        if depth > 32 {
-            return Err("nesting exceeds 32".into());
-        }
-        let id = self.token()?;
-        if !self.eat('(') {
-            return match id {
-                "HALT" => Ok(0),
-                "NEXT" => self
-                    .next
-                    .ok_or_else(|| "NEXT has no following operation".into()),
-                _ => self
-                    .labels
-                    .get(id)
-                    .copied()
-                    .ok_or_else(|| format!("unknown operation {id}")),
-            };
-        }
-        let op = match id {
-            "FORK" => {
-                let a = self.expr(depth + 1, None)?;
-                self.need(',')?;
-                Op::Fork(a, self.expr(depth + 1, None)?)
-            }
-            "INC" | "DEC" => {
-                let x = self.token()?;
-                let &i = self
-                    .nodes
-                    .get(x)
-                    .ok_or_else(|| format!("unknown node {x}"))?;
-                self.need(',')?;
-                let a = self.expr(depth + 1, None)?;
-                if id == "INC" {
-                    Op::Inc(i, a)
-                } else {
-                    let b = if self.eat(',') {
-                        self.expr(depth + 1, None)?
-                    } else {
-                        a
-                    };
-                    Op::Dec(i, a, b)
-                }
-            }
-            _ => return Err(format!("unsupported call {id} in static Core")),
-        };
-        self.need(')')?;
-        Ok(if let Some(i) = slot {
+impl Lower<'_> {
+    fn store(&mut self, op: Op, slot: Option<usize>) -> usize {
+        if let Some(i) = slot {
             self.code[i] = op;
             i
         } else {
             self.code.push(op);
             self.lines.push(self.line);
             self.code.len() - 1
-        })
+        }
+    }
+
+    // Keep leaf order stable for seeded arbitration. A unary fork remains
+    // a control operation, even for start=FORK(start).
+    fn fork(&mut self, args: &[Expr<'_>], slot: Option<usize>) -> Result<usize, String> {
+        if args.is_empty() {
+            return Ok(0);
+        }
+        let op = if args.len() == 1 {
+            Op::Fork(self.lower(&args[0], None)?, 0)
+        } else {
+            let (l, r) = args.split_at(args.len() / 2);
+            let mut branch = |xs: &[Expr<'_>]| {
+                if xs.len() == 1 {
+                    self.lower(&xs[0], None)
+                } else {
+                    self.fork(xs, None)
+                }
+            };
+            Op::Fork(branch(l)?, branch(r)?)
+        };
+        Ok(self.store(op, slot))
+    }
+
+    fn lower(&mut self, e: &Expr<'_>, slot: Option<usize>) -> Result<usize, String> {
+        match e {
+            Expr::Ref("HALT") => Ok(0),
+            Expr::Ref("NEXT") => self
+                .next
+                .ok_or_else(|| "NEXT has no following operation".into()),
+            Expr::Ref(id) => self
+                .labels
+                .get(id)
+                .copied()
+                .ok_or_else(|| format!("expected operation, got {id}")),
+            Expr::Call("FORK", args) => self.fork(args, slot),
+            Expr::Call(id @ ("INC" | "DEC"), args) => {
+                let [Expr::Ref(x), yes, rest @ ..] = args.as_slice() else {
+                    return Err(format!("invalid {id} arguments"));
+                };
+                let &i = self
+                    .nodes
+                    .get(x)
+                    .ok_or_else(|| format!("expected node, got {x}"))?;
+                let a = self.lower(yes, None)?;
+                let op = match (*id, rest) {
+                    ("INC", []) => Op::Inc(i, a),
+                    ("DEC", []) => Op::Dec(i, a, a),
+                    ("DEC", [no]) => Op::Dec(i, a, self.lower(no, None)?),
+                    _ => return Err(format!("invalid {id} arity")),
+                };
+                Ok(self.store(op, slot))
+            }
+            Expr::Call(id, _) => Err(format!("unsupported call {id} in Core")),
+        }
     }
 }
 
@@ -167,77 +121,59 @@ fn resolve(alias: &mut [usize], lines: &[usize]) -> Result<(), Diagnostic> {
 
 /// Compile one UTF-8 source unit. No file resolver or dynamic scope exists.
 pub fn compile(source: &str) -> Result<Program, Diagnostic> {
-    let mut nodes = HashMap::new();
-    let mut labels = HashMap::new();
-    let mut declared = HashSet::new();
+    let logical = syntax::lines(source)?;
+    let decls = syntax::declarations(&logical)?;
+    let nodes = syntax::node_bindings(&decls, HashMap::new())?;
     let mut names = Vec::new();
-    let mut initial = Vec::new();
-    let mut bodies = vec![];
-    let mut lines = vec![0]; // shared HALT target
-    for (idx, raw) in source.trim_start_matches('\u{feff}').lines().enumerate() {
-        let line = idx + 1;
-        let s = raw
-            .split('#')
-            .next()
-            .unwrap()
-            .split("//")
-            .next()
-            .unwrap()
-            .trim();
-        if s.is_empty() {
-            continue;
-        }
-        let body = if let Some((lhs, rhs)) = s.split_once('=') {
-            let id = lhs.trim();
-            let body = rhs.trim();
-            if !name(id) || reserved(id) || !declared.insert(id) {
-                return Err(err(
-                    line,
-                    format!("invalid, reserved or repeated name {id}"),
-                ));
-            }
-            if !body.is_empty() && body.bytes().all(|b| b.is_ascii_digit()) {
-                if id == "start" {
-                    return Err(err(line, "start must be an operation"));
+    let mut aliases = Vec::new();
+    let mut initial: Vec<BigUint> = Vec::new();
+    let mut previous_literal: Option<&str> = None;
+    let mut labels = HashMap::new();
+    let mut lines = vec![0];
+    let mut bodies = Vec::new();
+    for d in decls {
+        if let Some(id) = d.name {
+            if let Some(&i) = nodes.get(id) {
+                if syntax::natural(d.body) {
+                    names.push(id.to_owned());
+                    // A,B,...=n shares the same source slice. Parse it once,
+                    // then clone the value into independent counters.
+                    let value = if previous_literal.is_some_and(|s| std::ptr::eq(s, d.body)) {
+                        initial.last().unwrap().clone()
+                    } else {
+                        previous_literal = Some(d.body);
+                        d.body
+                            .parse::<BigUint>()
+                            .map_err(|_| err(d.line, "invalid natural number"))?
+                    };
+                    initial.push(value);
+                } else {
+                    aliases.push((id.to_owned(), i))
                 }
-                nodes.insert(id, names.len());
-                names.push(id.to_owned());
-                initial.push(
-                    body.parse::<BigUint>()
-                        .map_err(|_| err(line, "invalid natural number"))?,
-                );
                 continue;
             }
             labels.insert(id, lines.len());
-            body
-        } else {
-            if !s.contains('(') && s != "HALT" {
-                return Err(err(line, "expected an assignment or instruction"));
-            }
-            s
-        };
-        bodies.push(body);
-        lines.push(line);
+        }
+        lines.push(d.line);
+        bodies.push(d.body);
     }
     let mut code = vec![Op::Halt; lines.len()];
     let mut alias: Vec<_> = (0..lines.len()).collect();
     for (j, body) in bodies.iter().enumerate() {
         let slot = j + 1;
         let line = lines[slot];
-        let mut parser = Parser {
-            rest: body,
+        let expr = syntax::expression(body).map_err(|msg| err(line, msg))?;
+        let pc = Lower {
             nodes: &nodes,
             labels: &labels,
             next: (slot < bodies.len()).then_some(slot + 1),
+            line,
             code: &mut code,
             lines: &mut lines,
-            line,
-        };
-        let pc = parser.expr(0, Some(slot)).map_err(|msg| err(line, msg))?;
-        if !parser.rest.trim().is_empty() {
-            return Err(err(line, format!("unexpected text {}", parser.rest)));
         }
-        if pc == slot && !body.contains('(') {
+        .lower(&expr, Some(slot))
+        .map_err(|msg| err(line, msg))?;
+        if pc == slot && matches!(expr, Expr::Ref(_)) {
             return Err(err(line, "cyclic alias"));
         }
         alias[slot] = pc;
@@ -262,6 +198,7 @@ pub fn compile(source: &str) -> Result<Program, Diagnostic> {
     let (expansion, request_counts) = analysis::classify(&code);
     Ok(Program {
         names,
+        aliases,
         initial,
         entry: target(start),
         code,

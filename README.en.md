@@ -1,103 +1,83 @@
-# HLT Core
+# HLT
 
 [简体中文](README.md) · English · [Download the preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3)
 
-**Synchronous counter machine with randomized arbitration · 0.1.3 research preview**
+HLT is a **family of programming languages** based on SCM-RA. It provides a **laboratory for exploring discrete time and concurrency control**.
 
-HLT Core is a **synchronous counter machine with multiple execution flows** and a **programming tool for experiments in discrete time and concurrency control**. It extends the sequential counter machine with `FORK`, which allows multiple flows to operate on shared counters in the same tick.
+## SCM-RA
 
-HLT Core uses **randomized arbitration** to resolve contention. The command line accepts a seed for replaying experiments, and the Rust library lets you supply a custom random source. Uniform arbitration assumes independent, uniformly distributed random words.
+SCM-RA is a **synchronous counter machine with randomized arbitration**. It extends a sequential counter machine with `FORK`, which splits an execution flow into two. Multiple flows can act on the same counter in the same tick. When requests compete for a limited supply, the machine uses randomized arbitration. The CLI accepts a seed for replaying experiments, and the Rust library accepts custom random sources. Uniform arbitration assumes independent, uniformly distributed random words.
 
-Even without `FORK`, the sequential subset can simulate a Turing machine given unbounded time and counter values. The idealized model is therefore Turing complete. In practice, the host's resources and the budgets you set for each experiment limit what you can run.
+Even without `FORK`, the sequential subset can simulate a Turing machine given unbounded counter values. The idealized model is therefore Turing complete. In practice, the host's resources and the experiment's budgets limit each run.
 
-We invite you to download HLT Core and write and run your own `.hlt` programs.
+The model lets us study how concurrent flows interact and which properties of a computation survive changes in arbitration.
 
-## Core concepts
+## HLT concepts
 
 | English term | Chinese term | Meaning |
-|---|---|---|
-| **Node** | **节点** | **A counter holding a natural number, including zero.** |
-| **Operation** | **操作** | **A basic unit of computational behavior.** |
-| **Execution flow** | **执行流** | **A path of execution through the control graph.** |
-| **Tick** | **拍** | **The smallest unit of simulated time.** |
-| **Step** | **微步** | **One execution of INC or DEC.** |
-| Operation alias | 操作别名 | A name that refers to an operation. |
-| State | 状态 | The value of each node and the number of flows at each control position. |
-| Control graph | 控制图 | A directed graph connecting operations to their successors. |
-| Program | 程序 | The initial node values, control graph and entry point. |
+| --- | --- | --- |
+| **Node** | **节点** | A counter holding a nonnegative integer |
+| **Operation** | **操作** | An action that changes a counter or controls execution |
+| **Execution flow** | **执行流** | A computation that follows successive operations through the control graph |
+| **Tick** | **拍** | The smallest unit of simulated time |
+| **Step** | **微步** | One execution of INC or DEC |
+| Operation successor | 操作后继 | A control target specified by the current operation |
+| Operation alias | 操作别名 | A name that refers to an operation |
+| State | 状态 | All node values and the number of flows at each control position |
+| Zero time | 零时间 | Control expansion before the first tick and between ticks |
+| Control graph | 控制图 | A directed graph linking operations to their successors, possibly with cycles |
+| Program | 程序 | Nodes, their initial values, a control graph and an entry point |
 
 ## Basic operations
 
-Execution begins at the operation named by `start`. In the table, `N` denotes a node. Names such as `p`, `yes` and `no` denote successor operations that determine where a flow goes next.
+Execution begins at the operation named by `start`, which may resolve through a chain of aliases. `N` denotes a node. Names such as `p`, `yes` and `no` denote successors.
 
-| Instruction | Steps | Effect |
-|---|---:|---|
-| `INC(N, p)` | 1 | Add one to N and continue at p. |
-| `DEC(N, yes, no)` | 1 | Try to take one unit from N. On success, subtract one and continue at yes. On failure, continue at no. |
-| `FORK(p1, p2)` | 0 | Split the current flow into two flows that continue at p1 and p2. |
-| `HALT` | 0 | End the current flow. The machine halts when all flows have ended. |
+| Operation | Ticks | Steps | Effect |
+| --- | ---: | ---: | --- |
+| **`INC(N, p)`** | 1 | 1 | Add one unit to N and continue at p. |
+| **`DEC(N, yes, no)`** | 1 | 1 | Try to take one unit from N. Continue at yes on success or no on failure. |
+| **`FORK(p1, p2)`** | 0 | 0 | Split the current flow into two concurrent flows at p1 and p2. |
+| **`HALT`** | 0 | 0 | End the current flow. The program halts when all flows have ended. |
 
-**One tick can contain multiple steps.** A flow splits immediately at `FORK` and ends immediately at `HALT`. Both take zero time. Once this zero-time expansion finishes, each remaining flow executes one `INC` or `DEC`. All requests commit together at the end of the tick. Even a failed `DEC` counts as one step.
+**Only INC and DEC count as steps. Multiple steps can share a tick.** During zero-time expansion, the Rust virtual machine splits flows at `FORK` and removes them at `HALT`. After expansion, each remaining flow executes one `INC` or `DEC`. All changes take effect together at the end of the tick. A failed `DEC` still counts as one step and takes the `no` branch.
 
-The **value at the start of the tick** determines how many units are available. Units added by `INC` become available on the next tick. If there are too few units to satisfy all requests, arbitration determines which `DEC` requests succeed.
+Only units present **at the start of the tick** are available to `DEC`. Units added by `INC` become available on the next tick. If demand exceeds supply, arbitration selects the successful requests.
 
-## Derived instructions
+> **Randomized arbitration**
+>
+> Suppose a node starts a tick with $n$ units and receives $i$ INC requests and $d$ DEC requests. The number of successful DEC requests is
+>
+> $$
+> s=\min(n,d)
+> $$
+>
+> The machine selects a uniformly random subset of $s$ DEC requests to succeed. The others fail. The node ends the tick with
+>
+> $$
+> \boxed{n'=n-s+i}
+> $$
+>
+> **For a given initial state and set of requests, the final node values for that tick are fixed. Arbitration can change which successors the flows take.**
 
-The compiler translates the following forms into basic operations and connections between them. They add no extra ticks or steps.
+## HLT-Core
 
-**Two-argument DEC**
+HLT-Core is the base language for SCM-RA. Each program has finitely many nodes and a finite control graph. The node set stays fixed during execution. The graph may contain cycles.
 
-If you want to try a decrement and continue at the same operation regardless of the outcome, omit the third argument. `DEC(N, p)` is equivalent to `DEC(N, p, p)`.
+HLT-Core provides four basic operations and shorthand for writing programs. The compiler translates all shorthand into basic operations and their connections before execution, preserving the model's computational power.
 
-```hlt
-A = 0
-start = DEC(A, HALT)
-```
+## HLT-Static
 
-Even though A starts at zero, this program takes one tick and one step. A remains zero.
+HLT-Static extends HLT-Core with multiple files, parameter references, private nodes and static instantiation. An interface file defines a reusable part of a program.
 
-**NEXT and operation aliases**
+Every valid HLT-Static project can be expanded before execution into a semantically equivalent HLT-Core program. The resulting node set and control graph remain finite and fixed.
 
-`NEXT` refers to the next operation, skipping blank lines, comments and node declarations. If there is no following operation, compilation fails. Indentation affects only formatting. A line break alone never transfers control.
+---
 
-```hlt
-A = 3
-B = 0
+## Quick start
 
-start = move
-move = DEC(A, NEXT, HALT)
-    INC(B, move)
-```
+[Download the 0.1.3 preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) to run single-file HLT-Core programs. Unpack the archive and open a terminal in the directory containing `examples`. The commands below use Linux syntax. In Windows PowerShell, replace `./hlt` with `.\hlt.exe`.
 
-Here `start` is an alias for `move`. Both names refer to the same `DEC`. An alias cycle such as `start = start` fails to compile because it never resolves to an operation. When `DEC` succeeds, the flow follows `NEXT` to the `INC` on the next line, increments B and returns to `move`.
-
-**Nested operations**
-
-You can also write a successor operation directly inside an argument. The same transfer program then fits in three lines.
-
-```hlt
-A = 3
-B = 0
-
-start = DEC(A, INC(B, start), HALT)
-```
-
-The inner `INC` runs on the next tick only if `DEC` succeeds. Both versions transfer three units. The final `DEC` fails because A is empty, bringing the total to seven ticks and seven steps. All occurrences of `NEXT` on the same line refer to the first operation after that line, regardless of nesting depth.
-
-## Build from source
-
-The workspace contains the standalone Rust library `hlt-core` and the command-line tool `hlt-cli`. You need Rust 1.93 or later and Cargo. The first build needs access to the dependencies listed in the lockfile.
-
-```sh
-cargo build --release --locked
-cargo run --locked -p hlt-cli -- run examples/transfer.hlt --trace
-cargo test --workspace --locked
-cargo doc --no-deps -p hlt-core
-```
-
-The executable is `target/release/hlt` or `target/release/hlt.exe`. You can build the library independently. No game or desktop interface is required.
-
-## Two execution flows, one unit
+In [race.hlt](examples/race.hlt), two flows compete for the only unit in A. The winner scores one point on the next tick. The nodes 左 and 右 record the left and right scores.
 
 ```hlt
 A = 1
@@ -107,47 +87,69 @@ A = 1
 start = FORK(DEC(A, INC(左, HALT), HALT), DEC(A, INC(右, HALT), HALT))
 ```
 
-Both flows try to take the only unit from A at the same time. The winner scores one point. After the first tick, A is always zero. After the second, exactly one side has scored. Two runs can have different winners even though both take two ticks and three steps.
-
-Download and extract the preview archive for your platform. Open a terminal in the directory containing the executable.
-
-**Linux**
-
 ```sh
 ./hlt run examples/race.hlt --seed 42
 ./hlt run examples/race.hlt --seed 2
 ```
 
-**Windows PowerShell**
+Both runs take **2 ticks and 3 steps**. A reaches zero on the first tick. On the second tick, seed 42 gives the point to the right and seed 2 gives it to the left. Omit `--seed` to use the system random source.
 
-```powershell
-.\hlt.exe run examples\race.hlt --seed 42
-.\hlt.exe run examples\race.hlt --seed 2
+## Run from source
+
+The development version (0.2.0-dev) includes HLT-Core and HLT-Static. With Rust 1.93 or later and Cargo installed, run this command from the repository root to watch the same race tick by tick.
+
+```sh
+cargo run --locked -- run examples/race.hlt --seed 42 --each-tick
 ```
 
-In this version, seed 42 gives the point to the right (右) and seed 2 to the left (左). Omit the seed to use system randomness. Add `--trace` to see the operations committed on each tick.
+```text
+tick=0 A=1 左=0 右=0
+tick=1 A=0 左=0 右=0
+tick=2 A=0 左=0 右=1
+halted · ticks=2 steps=3
+```
 
-## Five experiments
+For a multi-file project, specify just the entry file. These commands run [main.hlt](examples/static/basic/main.hlt), expand the project into a standalone HLT-Core file and run that file. Choose a new filename for the export.
 
-| Program | Question | Expected result |
-|---|---|---|
-| [transfer](examples/transfer.hlt) | Why does moving three units take seven steps? | The final failed DEC counts as a step. |
-| [race](examples/race.hlt) | Who wins when two flows compete for one unit? | Two ticks, three steps and one winner. |
-| [snapshot](examples/snapshot.hlt) | Can a flow take a unit added during the same tick? | A = 1, Miss = 1. |
-| [ring](examples/ring.hlt) | Can time keep advancing indefinitely? | With `--ticks 30`, the CLI stops at the budget and exits with code 2. |
-| [diverge](examples/diverge.hlt) | How does an infinite run differ from a stalled clock? | One tick commits before zero-time divergence. A = 1, exit code 3. |
+```sh
+cargo run --locked -- run examples/static/basic/main.hlt
+cargo run --locked -- expand examples/static/basic/main.hlt -o flat.hlt
+cargo run --locked -- run flat.hlt --core
+```
 
-## Resources
+Both runs take **88 ticks and 88 steps** and finish with A = 3, B = 5 and C = D = 8. Open `flat.hlt` to see how the compiler represents each instance's private nodes and operations.
 
-The detailed notes below are in Chinese.
+## Experiments
 
-- [Computational model](spec/model.md) defines states, steps, ticks, randomized arbitration and the counter balance equation.
-- [Single-file syntax](spec/language.md) covers declarations, jumps, NEXT and nested operations.
-- [Zero-time expansion](spec/zero-time.md) proves the detection criterion and distinguishes stalled time from resource exhaustion.
-- [Experiment guide](spec/experiments.md) covers the CLI, random sequences, resource limits, exit codes and verification.
+| Language | Program | What to observe |
+| --- | --- | --- |
+| HLT-Core | [Transfer](examples/transfer.hlt) | Moving 3 units takes 7 steps, including the final failed DEC. |
+| HLT-Core | [Race](examples/race.hlt) | Exactly one of two flows wins the single unit. |
+| HLT-Core | [Snapshot](examples/snapshot.hlt) | A unit added this tick cannot be taken immediately. A = 1 and Miss = 1. |
+| HLT-Core | [Ring](examples/ring.hlt) | Time keeps advancing. Use `--ticks 30` to limit the run. |
+| HLT-Core | [Zero-time divergence](examples/diverge.hlt) | The first tick commits with A = 1. The second tick never begins. |
+| HLT-Static | [Two call sites](examples/static/identity/separate.hlt) | Each flow increments its own private node. Both finish at 1. |
+| HLT-Static | [One call site](examples/static/identity/shared.hlt) | Both flows increment the same private node. It finishes at 2. |
 
-For additional results, see the [theory audit](research/core-audit.md) and [benchmarks](research/performance.md).
+## Build and test
 
-## Scope
+The workspace contains the model library `hlt-core`, the static expansion library `hlt-static` and the command-line tool `hlt-cli`. From the repository root, build the executable, run the tests and generate the library documentation.
 
-The set of nodes is fixed in this version. Control graphs may contain cycles. File calls, dynamic storage, arrays and devices are outside the scope of Core. The version number identifies a preview of the implementation. The specification may change. HLT Core is available under the [MIT License](LICENSE).
+```sh
+cargo build --release --locked
+cargo test --workspace --locked
+cargo doc --locked --no-deps -p hlt-core -p hlt-static
+```
+
+The executable is at `target/release/hlt` or `target/release/hlt.exe`. Library documentation is under `target/doc/`.
+
+## References
+
+| Topic | Documentation |
+| --- | --- |
+| Model | [State and synchronous transitions](spec/model.md) · [Zero-time expansion](spec/zero-time.md) |
+| Language | [HLT-Core syntax and shorthand](spec/language.md) · [HLT-Static interfaces and expansion](spec/static.md) |
+| Experiments | [CLI and budgets](spec/experiments.md) · [Resource benchmarks](research/performance.md) |
+| Theory | [HLT-Core model](research/core-audit.md) · [HLT-Static expansion equivalence](research/static-audit.md) |
+
+HLT uses the [MIT license](LICENSE). The language specifications are still evolving. See the [changelog](CHANGELOG.md) for version differences.

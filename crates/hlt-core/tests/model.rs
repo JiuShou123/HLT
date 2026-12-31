@@ -62,7 +62,6 @@ fn strict_single_unit() {
         "start=0",
         "start=HALT\nstart=HALT",
         "HALT=0\nstart=HALT",
-        "start=FORK(HALT)",
         "A=0\nstart=INC(A,HALT,HALT)",
         "start=HALT\nA=0\nA=HALT",
         "start=HALT\nX=INT(0)",
@@ -353,4 +352,70 @@ fn unaddressable_tick_keeps_last_commit_and_budget_priority() {
     assert_eq!(m.executed(), executed);
     assert_eq!((m.ticks(), m.steps()), (1, 1));
     assert_eq!(m.values()[0].to_string(), "1");
+}
+
+#[test]
+fn batch_forward_alias_and_logical_next() {
+    let p=compile("B=C\nstart=\n FORK(\n INC(B,NEXT), # same target\n INC(A,NEXT))\n C=A\n A,D=2,3\n USE,ARRAY,DATA,INT,MOD,JMP=0\n DEC(D,HALT)").unwrap();
+    let mut m = Machine::new(&p);
+    let mut rng = SplitMix64(1);
+    assert_eq!(m.values().len(), 8);
+    m.step(&mut rng).unwrap();
+    assert_eq!(m.step(&mut rng), Ok(Status::Halted));
+    assert_eq!(m.values()[..2], [4u32.into(), 1u32.into()]);
+    for s in [
+        "A,B=1,2,3",
+        "A,B=A",
+        "A,A=0",
+        "X=Y\nY=X",
+        "A=INC(A,HALT)",
+        "NEXT=1",
+        "A=1\nB=A\nINC(B,NEXT)",
+    ] {
+        assert!(compile(&format!("start=HALT\n{s}")).is_err(), "{s}");
+    }
+    assert!(compile("start=X\nX=0").is_err());
+}
+
+#[test]
+fn fork_arity_and_multiplicity() {
+    let p = compile("start=FORK()").unwrap();
+    let mut m = Machine::new(&p);
+    assert_eq!(m.step(&mut SplitMix64(0)), Ok(Status::Halted));
+    assert_eq!((m.ticks(), m.steps()), (0, 0));
+    let p = compile("start=FORK(start)").unwrap();
+    assert!(matches!(
+        Machine::new(&p).status(),
+        Status::Divergent { .. }
+    ));
+    let arms = vec!["one"; 1024].join(",");
+    let p = compile(&format!("A=0\none=FORK(INC(A,HALT))\nstart=FORK({arms})")).unwrap();
+    let mut m = Machine::new(&p);
+    assert_eq!(m.step(&mut SplitMix64(0)), Ok(Status::Halted));
+    assert_eq!((m.ticks(), m.steps()), (1, 1024));
+    assert_eq!(m.values(), [1024u32.into()]);
+}
+
+#[test]
+fn shared_large_literal_initializes_independent_counters() {
+    let n = "9".repeat(256);
+    let src = format!("A,B,C={n}\nD,E=10,11\nstart=INC(B,HALT)");
+    let p = compile(&src).unwrap();
+    let mut vm = Machine::new(&p);
+    assert_eq!(vm.step(&mut SplitMix64(0)), Ok(Status::Halted));
+    let values = vm
+        .values()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        values,
+        [
+            n.clone(),
+            format!("1{}", "0".repeat(256)),
+            n,
+            "10".into(),
+            "11".into()
+        ]
+    );
 }

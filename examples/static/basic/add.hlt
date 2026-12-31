@@ -1,0 +1,8 @@
+# X and Y must be distinct. Enter with T = 0 and exclusive access.
+@(X, Y, done)
+T = 0
+start =
+    DEC(X, NEXT, restore)
+    INC(Y, NEXT)
+    INC(T, start)
+restore = DEC(T, INC(X, restore), done)

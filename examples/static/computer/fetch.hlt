@@ -1,0 +1,12 @@
+@(R0, R1, R2, R3, PC, IR, done)
+USE(../basic/copy)
+I = 0
+start = copy(PC, I, NEXT)
+    DEC(I, NEXT, slot0)
+    DEC(I, NEXT, slot1)
+    DEC(I, NEXT, slot2)
+    DEC(I, HALT, slot3)
+slot0 = copy(R0, IR, done)
+slot1 = copy(R1, IR, done)
+slot2 = copy(R2, IR, done)
+slot3 = copy(R3, IR, done)

@@ -1,0 +1,6 @@
+@(X, Y, done)
+USE(./clear)
+USE(./add)
+start =
+    clear(Y, NEXT)
+    add(X, Y, done)

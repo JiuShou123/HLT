@@ -3,12 +3,16 @@
 ## 使用
 
 ```text
-hlt check FILE
-hlt run FILE [--trace] [--ticks N] [--steps N] [--nodes N] [--flows N]
+hlt check FILE [--core | --args VALUE... | --args NAME=VALUE...]
+hlt expand FILE [-o FILE]
+hlt run FILE [--core | --args VALUE... | --args NAME=VALUE...] [--trace] [--root-only] [--each-tick]
+             [--ticks N] [--steps N] [--nodes N] [--flows N]
              [--rng system | --rng splitmix64 --seed N]
 ```
 
-check 编译整个文件并报告入口的展开状态。它不执行计数器操作。run 从初值开始执行，输出状态、拍数、步数及最终节点值。trace 输出每个已提交请求的拍号、源文件行号与内部操作。操作参数中的节点索引和控制位置从零编号，源文件行号从 1 开始。
+默认自动识别 [Static](static.md)。--core 只接受单文件 Core。expand 输出独立源码，-o 只创建新文件。Static 的 trace 标出原文件和逻辑语句起始行。
+
+check 对有形参的接口列出参数种类和私有节点数。传入 --args 或检查普通程序时，报告具体入口的展开状态。详见[接口测试](static.md#单独检查和运行接口)。它不执行计数器操作。run 从初值开始执行，输出状态、拍数、步数及最终节点值。trace 输出每个已提交请求的拍号、源文件行号与内部操作。操作参数中的节点索引和控制位置从零编号，源文件行号从 1 开始。
 
 | 退出码 | 含义 |
 |---|---|
@@ -19,6 +23,28 @@ check 编译整个文件并报告入口的展开状态。它不执行计数器�
 | 4 | 随机源故障 |
 
 输出经管道传给 head 等工具时，下游关闭管道会使本次输出安静结束，此时退出码 0 不证明程序已停机。文件路径按操作系统原生表示读取，源码内容仍须使用 UTF-8。
+
+## 查看节点状态
+
+```sh
+hlt run examples/static/basic/main.hlt --root-only
+hlt run examples/race.hlt --seed 42 --each-tick
+hlt run examples/static/basic/main.hlt --root-only --each-tick --ticks 3
+```
+
+第三条命令的输出如下。
+
+```text
+tick=0 A=3 B=5 C=0 D=0
+tick=1 A=3 B=5 C=0 D=0
+tick=2 A=2 B=5 C=0 D=0
+tick=3 A=2 B=5 C=1 D=0
+tick limit · ticks=3 steps=3
+```
+
+- `--root-only` 仅显示入口文件中直接声明初值的节点及其在本文件中的别名。隐藏子文件的私有节点、子文件里的别名和 --args 注入的外部节点。没有可见节点时仅保留拍号（逐拍模式）及运行摘要。导出的单文件已失去原文件层次，运行它时全部声明都属于根。
+- `--each-tick` 先输出初值（tick=0），每次整拍提交后输出一行，末尾保留摘要。未提交的拍没有快照。用 --ticks 限制长程序的输出量，达到上限且仍可执行时退出码为 2。
+- 两项可以单独使用，也可以与 --trace 一起使用。trace 仍列出全部执行请求，每拍排在该拍的状态行之前。过滤只影响显示，所有节点照常计算并计入预算。
 
 ## 预算
 

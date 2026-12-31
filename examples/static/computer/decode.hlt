@@ -1,0 +1,12 @@
+# 消耗 IR，选择顺序执行、回跳或停机。未知指令停机。
+@(IR, A, B, advance, rewind, stop)
+
+start = DEC(IR, NEXT, stop)
+    DEC(IR, NEXT, addA)
+    DEC(IR, NEXT, takeA)
+    DEC(IR, NEXT, addB)
+    DEC(IR, stop, rewind)
+
+addA = INC(A, advance)
+takeA = DEC(A, advance, stop)
+addB = INC(B, advance)

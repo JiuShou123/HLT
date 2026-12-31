@@ -28,5 +28,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --release --locked
+      - name: Static differential and boundary checks
+        if: runner.os == 'Linux'
+        run: |
+          python3 research/verify_static.py --binary target/release/hlt --cases 64
+          python3 research/check_boundaries.py --binary target/release/hlt --mutations 100
       - name: Check the release binary
         run: python benchmarks/run.py --runs 1 --case inc-16 --case race-16 --case capacity-60

@@ -14,6 +14,7 @@ mod analysis;
 mod compiler;
 mod machine;
 mod random;
+pub mod syntax;
 pub use compiler::{Diagnostic, compile};
 pub use machine::{Fault, Limits, Machine, Status};
 pub use num_bigint::BigUint;
@@ -37,6 +38,7 @@ pub enum Expansion {
 #[derive(Debug)]
 pub struct Program {
     names: Vec<String>,
+    aliases: Vec<(String, usize)>,
     initial: Vec<BigUint>,
     entry: usize,
     code: Vec<Op>,
@@ -46,6 +48,10 @@ pub struct Program {
 }
 
 impl Program {
+    /// Additional names paired with their physical node indices.
+    pub fn aliases(&self) -> &[(String, usize)] {
+        &self.aliases
+    }
     pub fn names(&self) -> &[String] {
         &self.names
     }
