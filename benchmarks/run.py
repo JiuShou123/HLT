@@ -50,6 +50,13 @@ def generate(case, source, expected):
             flags += ["--ticks", str(ticks)]
             steps = ticks * width
             value = str(steps)
+        elif kind == "chain":
+            # All concurrent flows share a long path with one live branch.
+            source.write("q0=INC(A,HALT)\n")
+            for i in range(4096):
+                source.write(f"q{i+1}=FORK(q{i},HALT)\n")
+            op = "q4096"
+            value = str(width)
         elif kind == "inc":
             value = str(width)
         elif kind in ("memory", "capacity", "budget"):
@@ -114,7 +121,7 @@ def measure(case, binary, runs, tmp):
 
 def main():
     cases = ["inc-16", "race-16", "inc-20", "race-20", "inc-22", "race-22",
-             "repeat-20", "serial-1000000", "nodes-100000", "nodes-1000000",
+             "chain-16", "repeat-20", "serial-1000000", "nodes-100000", "nodes-1000000",
              "digits-10000", "budget-24", "memory-24", "capacity-60"]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=BINARY)

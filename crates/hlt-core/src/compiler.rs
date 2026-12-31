@@ -195,7 +195,7 @@ pub fn compile(source: &str) -> Result<Program, Diagnostic> {
     for (slot, &pc) in alias.iter().enumerate() {
         code[slot] = code[pc];
     }
-    let (expansion, request_counts) = analysis::classify(&code);
+    let (expansion, request_counts, request_roots) = analysis::classify(&code);
     Ok(Program {
         names,
         aliases,
@@ -205,5 +205,6 @@ pub fn compile(source: &str) -> Result<Program, Diagnostic> {
         lines,
         expansion,
         request_counts,
+        request_roots,
     })
 }
