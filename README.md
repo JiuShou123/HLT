@@ -1,6 +1,6 @@
 # HLT
 
-简体中文 · [English](README.en.md) · [下载预览版](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3)
+简体中文 · [English](README.en.md) · [下载预览版](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) · [在线体验 Playground](https://jiushou123.github.io/HLT/) · [下载离线 HTML](https://github.com/JiuShou123/HLT/raw/refs/heads/main/playground/HLT.html)
 
 HLT 是以 SCM-RA 模型为基准设计的**编程语言系列**，它的定位是一个**研究离散时间与并发控制理论的编程实验工具**，而非生产力工具。
 

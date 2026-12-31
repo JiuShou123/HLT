@@ -1,0 +1,16 @@
+# 双路汇流
+# 两条执行流同时向 C 搬运，结束后各记一次。
+
+USE(move)
+
+A = 8
+B = 5
+C = 0
+Done = 0
+
+start = FORK(
+    move(A, C, finish),
+    move(B, C, finish)
+)
+
+finish = INC(Done, HALT)

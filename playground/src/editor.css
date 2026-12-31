@@ -1,0 +1,153 @@
+.cm-editor {
+  height: 100%;
+  color: #eff4fc;
+  font-size: var(--font);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-scroller {
+  font-family: var(--mono);
+  line-height: 1.78;
+  overflow: auto;
+}
+.cm-editor .cm-content {
+  padding: 14px 0;
+  caret-color: var(--accent);
+}
+.cm-editor .cm-line {
+  padding: 0 24px 0 13px;
+  position: relative;
+}
+.cm-editor .cm-gutters {
+  color: #73849c;
+  background: var(--code);
+  border: 0;
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  font-size: 0.85em;
+  min-width: 52px;
+  padding: 0 9px;
+  cursor: pointer;
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement:hover {
+  color: var(--accent);
+}
+.cm-line.current:before,
+.cm-line.break:before {
+  content: '▶';
+  color: var(--accent);
+  font-size: 10px;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cm-line.break:before {
+  content: '●';
+  color: #ff857f;
+}
+.cm-editor .cm-cursor {
+  border-left-color: #ffe6bd;
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background: #385374 !important;
+}
+.cm-editor .cm-panels {
+  background: #252c35;
+  color: var(--text);
+}
+.cm-search button {
+  display: inline-flex;
+  background: #323d4a;
+  border: 0;
+  color: white;
+}
+.tok-node {
+  color: #78e3cc;
+}
+.tok-next {
+  color: #51f3ae;
+}
+.tok-control {
+  color: #d5b2fc;
+}
+.tok-blue {
+  color: #94bdff;
+}
+.tok-number {
+  color: #cea9ff;
+}
+.tok-gold {
+  color: #ffcb86;
+}
+.tok-comment {
+  color: #8296aa;
+}
+.tok-punct {
+  color: #99a8bd;
+}
+
+.cm-editor .cm-activeLine,
+.cm-editor .cm-activeLineGutter {
+  background: transparent;
+}
+.cm-editor.cm-focused .cm-activeLine:not(.current),
+.cm-editor.cm-focused .cm-activeLineGutter {
+  background: #ffffff07;
+}
+.cm-editor.cm-focused .cm-activeLineGutter {
+  color: #e1ebf6;
+}
+/* CodeMirror paints its selection behind the line. */
+.cm-editor .cm-line.current {
+  background: #afc5ef22;
+}
+.cm-editor .symbol-match {
+  background: #7ab2d827;
+  outline: 1px solid #7ab2d84d;
+  border-radius: 2px;
+}
+.cm-editor .cm-matchingBracket {
+  color: #f4d08f;
+  background: #f4d08f1c;
+}
+.cm-editor .cm-nonmatchingBracket {
+  color: #ff887f;
+}
+.cm-editor .tok-gold {
+  color: #ffcc83;
+}
+.cm-editor .tok-dec {
+  color: #ffaf83;
+}
+.cm-editor .cm-line.diagnostic {
+  background: #fa756523 !important;
+  box-shadow: inset 3px 0 #fc897e;
+}
+.cm-editor .cm-tooltip {
+  background: #222932;
+  border: 1px solid #424f60;
+  border-radius: 7px;
+  color: #d2deed;
+  overflow: hidden;
+  box-shadow: 0 5px 18px #0004;
+  font: 13px/1.65 var(--mono);
+}
+.cm-editor .cm-completionMatchedText {
+  color: var(--accent);
+}
+.cm-editor .cm-tooltip-autocomplete ul li {
+  padding: 3px 8px;
+}
+.cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: #394653;
+  color: white;
+}
+.cm-editor .cm-completionDetail {
+  color: #9eb2c8;
+  font-style: normal;
+}

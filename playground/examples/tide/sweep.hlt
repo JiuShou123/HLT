@@ -1,0 +1,10 @@
+# 沿指定路径计数
+@(a, b, c, d, e, f, g, k)
+
+start = INC(a, NEXT)
+    INC(b, NEXT)
+    INC(c, NEXT)
+    INC(d, NEXT)
+    INC(e, NEXT)
+    INC(f, NEXT)
+    INC(g, k)

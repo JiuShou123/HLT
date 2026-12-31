@@ -1,0 +1,5 @@
+# 把 X 中的单位逐个搬到 Y。
+@(X, Y, done)
+
+start = DEC(X, NEXT, done)
+    INC(Y, start)

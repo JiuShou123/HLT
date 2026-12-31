@@ -1,0 +1,343 @@
+# 星潮 · 28 条执行流在八层节点间往返，记录每个节点的访问次数。
+# 每一行 sweep 走过七个节点。六次扫过后，各分支陆续停机。
+# 最终 A 至 H 的计数总和应为 28 × 42 = 1176。
+USE(sweep)
+源 = 0
+A1 = 0
+A2 = 0
+A3 = 0
+A4 = 0
+A5 = 0
+A6 = 0
+A7 = 0
+A8 = 0
+A9 = 0
+A10 = 0
+A11 = 0
+A12 = 0
+A13 = 0
+A14 = 0
+B1 = 0
+B2 = 0
+B3 = 0
+B4 = 0
+B5 = 0
+B6 = 0
+B7 = 0
+B8 = 0
+B9 = 0
+B10 = 0
+B11 = 0
+B12 = 0
+B13 = 0
+B14 = 0
+C1 = 0
+C2 = 0
+C3 = 0
+C4 = 0
+C5 = 0
+C6 = 0
+C7 = 0
+C8 = 0
+C9 = 0
+C10 = 0
+C11 = 0
+C12 = 0
+C13 = 0
+C14 = 0
+D1 = 0
+D2 = 0
+D3 = 0
+D4 = 0
+D5 = 0
+D6 = 0
+D7 = 0
+D8 = 0
+D9 = 0
+D10 = 0
+D11 = 0
+D12 = 0
+D13 = 0
+D14 = 0
+E1 = 0
+E2 = 0
+E3 = 0
+E4 = 0
+E5 = 0
+E6 = 0
+E7 = 0
+E8 = 0
+E9 = 0
+E10 = 0
+E11 = 0
+E12 = 0
+E13 = 0
+E14 = 0
+F1 = 0
+F2 = 0
+F3 = 0
+F4 = 0
+F5 = 0
+F6 = 0
+F7 = 0
+F8 = 0
+F9 = 0
+F10 = 0
+F11 = 0
+F12 = 0
+F13 = 0
+F14 = 0
+G1 = 0
+G2 = 0
+G3 = 0
+G4 = 0
+G5 = 0
+G6 = 0
+G7 = 0
+G8 = 0
+G9 = 0
+G10 = 0
+G11 = 0
+G12 = 0
+G13 = 0
+G14 = 0
+H1 = 0
+H2 = 0
+H3 = 0
+H4 = 0
+H5 = 0
+H6 = 0
+H7 = 0
+H8 = 0
+H9 = 0
+H10 = 0
+H11 = 0
+H12 = 0
+H13 = 0
+H14 = 0
+
+# 首拍后，零耗时分裂为 28 条执行流
+start = INC(源, NEXT)
+    FORK(wave1, NEXT)
+    FORK(wave2, NEXT)
+    FORK(wave3, NEXT)
+    FORK(wave4, NEXT)
+    FORK(wave5, NEXT)
+    FORK(wave6, NEXT)
+    FORK(wave7, NEXT)
+    FORK(wave8, NEXT)
+    FORK(wave9, NEXT)
+    FORK(wave10, NEXT)
+    FORK(wave11, NEXT)
+    FORK(wave12, NEXT)
+    FORK(wave13, NEXT)
+    FORK(wave14, NEXT)
+    FORK(wave15, NEXT)
+    FORK(wave16, NEXT)
+    FORK(wave17, NEXT)
+    FORK(wave18, NEXT)
+    FORK(wave19, NEXT)
+    FORK(wave20, NEXT)
+    FORK(wave21, NEXT)
+    FORK(wave22, NEXT)
+    FORK(wave23, NEXT)
+    FORK(wave24, NEXT)
+    FORK(wave25, NEXT)
+    FORK(wave26, NEXT)
+    FORK(wave27, wave28)
+
+wave1 = sweep(A1, B14, C2, D5, E7, F4, G13, NEXT)
+    sweep(H10, G2, F10, E13, D3, C6, B3, NEXT)
+    sweep(A14, B1, C5, D3, E5, F12, G13, NEXT)
+    sweep(H5, G10, F2, E10, D13, C14, B9, NEXT)
+    sweep(A7, B8, C9, D2, E14, F5, G1, NEXT)
+    sweep(H5, G6, F11, E9, D4, C2, B2, HALT)
+
+wave2 = sweep(A2, B6, C6, D10, E10, F1, G8, NEXT)
+    sweep(H10, G3, F6, E1, D5, C13, B11, NEXT)
+    sweep(A2, B7, C2, D1, E13, F10, G7, NEXT)
+    sweep(H9, G2, F11, E9, D5, C4, B6, NEXT)
+    sweep(A2, B2, C14, D13, E8, F2, G10, NEXT)
+    sweep(H1, G12, F6, E8, D1, C10, B10, HALT)
+
+wave3 = sweep(A3, B7, C4, D3, E7, F2, G3, NEXT)
+    sweep(H11, G8, F12, E4, D11, C8, B4, NEXT)
+    sweep(A9, B13, C9, D14, E14, F6, G7, NEXT)
+    sweep(H5, G5, F3, E9, D11, C10, B14, NEXT)
+    sweep(A9, B11, C2, D1, E2, F4, G13, NEXT)
+    sweep(H8, G5, F13, E5, D2, C5, B6, HALT)
+
+wave4 = sweep(A4, B14, C2, D11, E6, F12, G4, NEXT)
+    sweep(H13, G11, F1, E12, D12, C12, B5, NEXT)
+    sweep(A6, B7, C9, D8, E6, F1, G9, NEXT)
+    sweep(H1, G11, F6, E2, D7, C7, B3, NEXT)
+    sweep(A3, B9, C4, D10, E10, F14, G11, NEXT)
+    sweep(H2, G8, F10, E8, D13, C11, B1, HALT)
+
+wave5 = sweep(A5, B8, C12, D3, E11, F6, G4, NEXT)
+    sweep(H9, G9, F14, E9, D9, C13, B13, NEXT)
+    sweep(A12, B1, C10, D9, E5, F2, G14, NEXT)
+    sweep(H8, G8, F5, E13, D1, C14, B8, NEXT)
+    sweep(A7, B10, C1, D3, E6, F13, G1, NEXT)
+    sweep(H3, G14, F1, E6, D2, C9, B2, HALT)
+
+wave6 = sweep(A6, B13, C14, D9, E1, F3, G12, NEXT)
+    sweep(H12, G12, F1, E1, D11, C11, B6, NEXT)
+    sweep(A5, B3, C7, D11, E10, F1, G6, NEXT)
+    sweep(H12, G9, F11, E2, D7, C4, B6, NEXT)
+    sweep(A13, B2, C13, D14, E7, F1, G11, NEXT)
+    sweep(H2, G6, F1, E12, D5, C8, B5, HALT)
+
+wave7 = sweep(A7, B12, C11, D4, E6, F8, G1, NEXT)
+    sweep(H12, G9, F10, E6, D14, C4, B3, NEXT)
+    sweep(A3, B5, C4, D1, E1, F12, G3, NEXT)
+    sweep(H2, G9, F9, E12, D9, C3, B5, NEXT)
+    sweep(A14, B14, C4, D3, E12, F4, G4, NEXT)
+    sweep(H5, G5, F2, E10, D11, C8, B13, HALT)
+
+wave8 = sweep(A8, B9, C10, D6, E5, F10, G9, NEXT)
+    sweep(H4, G8, F8, E2, D13, C7, B7, NEXT)
+    sweep(A13, B9, C7, D5, E6, F13, G1, NEXT)
+    sweep(H10, G3, F9, E5, D9, C11, B1, NEXT)
+    sweep(A10, B6, C9, D7, E2, F2, G14, NEXT)
+    sweep(H7, G4, F7, E11, D10, C6, B7, HALT)
+
+wave9 = sweep(A9, B11, C4, D13, E12, F10, G6, NEXT)
+    sweep(H6, G2, F3, E5, D10, C3, B9, NEXT)
+    sweep(A1, B6, C12, D7, E2, F11, G8, NEXT)
+    sweep(H3, G13, F5, E14, D5, C8, B14, NEXT)
+    sweep(A8, B4, C11, D7, E7, F11, G12, NEXT)
+    sweep(H7, G2, F11, E3, D12, C11, B14, HALT)
+
+wave10 = sweep(A10, B12, C3, D8, E12, F2, G7, NEXT)
+    sweep(H9, G6, F13, E4, D5, C4, B11, NEXT)
+    sweep(A11, B10, C1, D13, E8, F3, G11, NEXT)
+    sweep(H7, G13, F12, E1, D12, C2, B10, NEXT)
+    sweep(A5, B7, C2, D2, E4, F6, G9, NEXT)
+    sweep(H13, G10, F9, E1, D10, C12, B4, HALT)
+
+wave11 = sweep(A11, B4, C7, D6, E14, F11, G2, NEXT)
+    sweep(H8, G11, F14, E5, D3, C2, B10, NEXT)
+    sweep(A12, B10, C10, D8, E9, F7, G5, NEXT)
+    sweep(H1, G6, F2, E3, D10, C9, B1, NEXT)
+    sweep(A3, B9, C3, D4, E10, F6, G8, NEXT)
+    sweep(H1, G2, F13, E2, D13, C1, B1, HALT)
+
+wave12 = sweep(A12, B5, C13, D14, E8, F4, G11, NEXT)
+    sweep(H5, G14, F12, E7, D7, C9, B2, NEXT)
+    sweep(A2, B6, C13, D9, E12, F9, G8, NEXT)
+    sweep(H11, G7, F1, E8, D2, C5, B7, NEXT)
+    sweep(A1, B6, C5, D12, E9, F7, G2, NEXT)
+    sweep(H10, G9, F12, E10, D9, C13, B9, HALT)
+
+wave13 = sweep(A13, B1, C8, D2, E5, F9, G14, NEXT)
+    sweep(H2, G4, F4, E9, D2, C5, B6, NEXT)
+    sweep(A11, B2, C3, D13, E11, F5, G3, NEXT)
+    sweep(H6, G11, F1, E8, D6, C1, B12, NEXT)
+    sweep(A4, B12, C8, D12, E6, F3, G6, NEXT)
+    sweep(H10, G12, F4, E1, D3, C10, B13, HALT)
+
+wave14 = sweep(A14, B2, C13, D14, E11, F3, G3, NEXT)
+    sweep(H6, G13, F4, E3, D10, C14, B1, NEXT)
+    sweep(A6, B4, C4, D2, E9, F9, G4, NEXT)
+    sweep(H6, G4, F10, E10, D2, C10, B11, NEXT)
+    sweep(A6, B3, C6, D6, E9, F9, G5, NEXT)
+    sweep(H11, G4, F14, E9, D6, C4, B12, HALT)
+
+wave15 = sweep(A1, B8, C14, D1, E1, F7, G8, NEXT)
+    sweep(H5, G10, F3, E12, D9, C2, B1, NEXT)
+    sweep(A3, B5, C2, D11, E3, F5, G11, NEXT)
+    sweep(H14, G4, F14, E11, D3, C6, B10, NEXT)
+    sweep(A6, B5, C10, D6, E14, F13, G3, NEXT)
+    sweep(H9, G10, F10, E12, D8, C4, B3, HALT)
+
+wave16 = sweep(A2, B7, C11, D13, E3, F14, G5, NEXT)
+    sweep(H4, G5, F2, E10, D1, C14, B10, NEXT)
+    sweep(A8, B4, C8, D12, E11, F4, G9, NEXT)
+    sweep(H2, G8, F13, E7, D14, C13, B8, NEXT)
+    sweep(A11, B14, C10, D10, E11, F5, G7, NEXT)
+    sweep(H8, G7, F2, E13, D1, C2, B14, HALT)
+
+wave17 = sweep(A3, B13, C1, D10, E13, F13, G6, NEXT)
+    sweep(H7, G6, F6, E13, D8, C5, B14, NEXT)
+    sweep(A1, B9, C12, D10, E1, F14, G4, NEXT)
+    sweep(H13, G10, F4, E4, D11, C12, B7, NEXT)
+    sweep(A2, B1, C13, D14, E5, F7, G10, NEXT)
+    sweep(H9, G9, F8, E7, D14, C3, B10, HALT)
+
+wave18 = sweep(A4, B11, C8, D12, E2, F12, G13, NEXT)
+    sweep(H2, G13, F11, E11, D4, C1, B14, NEXT)
+    sweep(A7, B12, C14, D4, E8, F8, G10, NEXT)
+    sweep(H8, G7, F8, E6, D10, C5, B11, NEXT)
+    sweep(A4, B10, C12, D8, E3, F10, G9, NEXT)
+    sweep(H12, G1, F9, E14, D8, C14, B11, HALT)
+
+wave19 = sweep(A5, B3, C5, D8, E2, F13, G10, NEXT)
+    sweep(H1, G5, F8, E14, D4, C10, B8, NEXT)
+    sweep(A10, B14, C1, D2, E10, F13, G6, NEXT)
+    sweep(H10, G12, F4, E6, D4, C6, B2, NEXT)
+    sweep(A14, B12, C11, D13, E11, F12, G5, NEXT)
+    sweep(H13, G13, F5, E11, D9, C12, B12, HALT)
+
+wave20 = sweep(A6, B10, C10, D11, E3, F6, G14, NEXT)
+    sweep(H14, G1, F9, E10, D2, C9, B12, NEXT)
+    sweep(A9, B14, C6, D14, E4, F2, G12, NEXT)
+    sweep(H9, G14, F3, E11, D1, C11, B4, NEXT)
+    sweep(A10, B4, C7, D8, E13, F8, G7, NEXT)
+    sweep(H3, G1, F5, E6, D14, C7, B4, HALT)
+
+wave21 = sweep(A7, B10, C12, D2, E9, F5, G1, NEXT)
+    sweep(H8, G7, F5, E3, D6, C12, B7, NEXT)
+    sweep(A7, B2, C11, D7, E3, F7, G12, NEXT)
+    sweep(H14, G3, F6, E1, D13, C3, B9, NEXT)
+    sweep(A11, B13, C8, D11, E8, F14, G2, NEXT)
+    sweep(H6, G3, F7, E7, D12, C13, B11, HALT)
+
+wave22 = sweep(A8, B1, C1, D9, E9, F8, G5, NEXT)
+    sweep(H1, G7, F13, E14, D12, C8, B4, NEXT)
+    sweep(A10, B12, C5, D6, E14, F11, G5, NEXT)
+    sweep(H13, G1, F7, E4, D6, C9, B12, NEXT)
+    sweep(A9, B7, C7, D1, E3, F11, G12, NEXT)
+    sweep(H4, G8, F12, E4, D11, C5, B8, HALT)
+
+wave23 = sweep(A9, B6, C3, D1, E14, F1, G12, NEXT)
+    sweep(H13, G4, F11, E8, D14, C6, B13, NEXT)
+    sweep(A4, B11, C11, D5, E7, F6, G13, NEXT)
+    sweep(H4, G1, F7, E5, D3, C7, B13, NEXT)
+    sweep(A5, B3, C12, D9, E12, F1, G13, NEXT)
+    sweep(H14, G14, F3, E2, D7, C3, B7, HALT)
+
+wave24 = sweep(A10, B5, C9, D12, E13, F14, G2, NEXT)
+    sweep(H14, G10, F5, E11, D6, C11, B5, NEXT)
+    sweep(A4, B8, C8, D10, E2, F14, G14, NEXT)
+    sweep(H7, G12, F14, E13, D8, C2, B5, NEXT)
+    sweep(A8, B11, C14, D9, E4, F3, G6, NEXT)
+    sweep(H4, G11, F14, E4, D7, C14, B6, HALT)
+
+wave25 = sweep(A11, B2, C7, D4, E10, F5, G11, NEXT)
+    sweep(H11, G3, F7, E8, D8, C7, B2, NEXT)
+    sweep(A5, B13, C13, D3, E4, F3, G2, NEXT)
+    sweep(H4, G2, F13, E12, D8, C1, B3, NEXT)
+    sweep(A13, B5, C5, D5, E1, F12, G8, NEXT)
+    sweep(H6, G11, F4, E5, D6, C7, B8, HALT)
+
+wave26 = sweep(A12, B3, C6, D5, E4, F11, G10, NEXT)
+    sweep(H7, G12, F9, E2, D1, C10, B12, NEXT)
+    sweep(A13, B11, C3, D12, E12, F4, G1, NEXT)
+    sweep(H11, G14, F10, E7, D14, C12, B4, NEXT)
+    sweep(A12, B1, C3, D4, E1, F10, G14, NEXT)
+    sweep(H11, G13, F8, E13, D4, C1, B5, HALT)
+
+wave27 = sweep(A13, B4, C5, D7, E4, F9, G7, NEXT)
+    sweep(H3, G14, F7, E7, D13, C1, B9, NEXT)
+    sweep(A14, B8, C14, D6, E7, F10, G10, NEXT)
+    sweep(H12, G5, F12, E3, D4, C13, B2, NEXT)
+    sweep(A1, B8, C1, D5, E5, F8, G3, NEXT)
+    sweep(H14, G7, F6, E14, D5, C6, B9, HALT)
+
+wave28 = sweep(A14, B9, C9, D7, E8, F7, G9, NEXT)
+    sweep(H3, G1, F2, E6, D7, C3, B8, NEXT)
+    sweep(A8, B3, C6, D4, E13, F8, G2, NEXT)
+    sweep(H3, G6, F8, E14, D12, C8, B13, NEXT)
+    sweep(A12, B13, C6, D11, E13, F9, G4, NEXT)
+    sweep(H12, G3, F3, E3, D3, C9, B3, HALT)

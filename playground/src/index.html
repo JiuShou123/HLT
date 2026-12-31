@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HLT Playground</title><style>/*STYLE*/</style></head>
+<body>
+<header>
+<button id="about" title="关于 HLT">HLT</button>
+<i></i>
+<button id="left" data-i="panel-left" title="文件栏"></button>
+<button id="open" data-i="folder-open" title="导入文件或文件夹到当前工程"></button>
+<button id="save" data-i="save" title="保存工程 (Ctrl S)"></button>
+<button id="project" data-i="boxes"><span></span><b data-i="chevron-down"></b></button>
+<div class="stretch"></div>
+<button id="build" data-i="hammer" title="编译 (Ctrl Enter)">编译</button>
+<i></i>
+<button id="reset" data-i="rotate-ccw" title="回到第 0 拍"></button>
+<button id="run" data-i="play" title="运行 / 暂停 (F5)">运行</button>
+<button id="step" data-i="step-forward" title="单拍 (F10)"></button>
+<select id="speed" title="每秒播放拍数"><option>1×</option><option>2×</option><option selected>5×</option><option>10×</option><option>30×</option><option>60×</option></select>
+<i></i><button data-i="panel-right" id="right" title="节点面板"></button>
+</header>
+<main>
+<aside><div class="bar"><strong data-i="files">文件</strong><button id="new" data-i="file-plus-2" title="新建文件"></button><button id="newFolder" data-i="folder-plus" title="新建文件夹" aria-label="新建文件夹"></button></div>
+<div id="tree"></div>
+<div class="split" data-pane="projects" tabindex="0" role="separator" aria-label="文件与工程" title="拖动调整文件与工程，双击恢复默认"></div><div class="bar example"><strong data-i="boxes">工程</strong><button id="newProject" data-i="plus" title="新建工程">新建工程</button></div><div id="projects"></div>
+
+</aside>
+<div class="split" data-pane="left" tabindex="0" role="separator" aria-label="文件栏与代码" title="拖动调整文件栏与代码，双击恢复默认"></div><section><div id="tabs" class="bar"></div><div id="editor"></div><div class="foot"><span id="state"></span><span class="stretch"></span><span id="position"></span><span id="mode"></span></div></section>
+<div class="split" data-pane="right" tabindex="0" role="separator" aria-label="代码与节点栏" title="拖动调整代码与节点栏，双击恢复默认"></div><article><div class="bar"><strong data-i="cpu">节点 <small id="count"></small></strong><label id="only"><input type="checkbox" id="root">仅根文件</label><button id="flat" title="查看展开后的 Core 源码" data-i="code-xml">展开</button></div>
+<div id="nodes"></div>
+<div class="bar history"><strong data-i="chart-spline">逐拍变化</strong><div id="navigation"><button id="out" data-i="minus" title="缩小时间轴"></button><button id="in" data-i="plus" title="放大时间轴"></button><button id="follow" data-i="locate-fixed" title="恢复默认缩放并跟随当前拍"></button></div><button id="chart" data-i="chart-spline" title="趋势图"></button><button id="table" data-i="table-2" title="逐拍表格"></button></div>
+<div id="plot"></div>
+<div id="scrub"><button id="back" data-i="chevron-left" title="上一拍"></button><input type="range" id="seek" min="0" max="0" value="0" aria-label="选择拍"><button id="forward" data-i="chevron-right" title="下一拍"></button><span id="progress"></span></div>
+<div class="foot"><span id="stats"></span><span class="stretch"></span><label>种子 <input id="seed" value="42" inputmode="numeric" title="SplitMix64，修改后重新编译"></label></div></article>
+</main>
+<dialog id="modal"><form method="dialog"><button data-i="x" title="关闭" class="close"></button></form><h2></h2><div id="body"></div></dialog>
+<input type="file" hidden multiple accept=".hlt" id="import">
+<input type="file" hidden multiple webkitdirectory id="directory">
+<input type="file" hidden accept=".json,.zip" id="restore">
+<template id="licenses"><details><summary>开源许可</summary><pre>NOTICES</pre></details></template>
+<script>/*APP*/</script></body></html>

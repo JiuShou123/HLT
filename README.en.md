@@ -1,6 +1,6 @@
 # HLT
 
-[简体中文](README.md) · English · [Download the preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3)
+[简体中文](README.md) · English · [Download the preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) · [Try HLT Playground](https://jiushou123.github.io/HLT/) · [Offline HTML](https://github.com/JiuShou123/HLT/raw/refs/heads/main/playground/HLT.html)
 
 HLT is a **family of programming languages** based on SCM-RA. It provides a **laboratory for exploring discrete time and concurrency control**.
 
