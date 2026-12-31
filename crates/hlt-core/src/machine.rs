@@ -143,14 +143,12 @@ impl<'a> Machine<'a> {
             }
         }
         while let Some(pc) = pending.pop() {
+            let pc = self.p.request_roots[pc];
             match self.p.code[pc] {
                 Op::Fork(a, b) => {
-                    for q in [b, a] {
-                        if self.p.expansion[q] == Expansion::Requests {
-                            pending.try_reserve(1).map_err(|_| Fault::Allocation)?;
-                            pending.push(q);
-                        }
-                    }
+                    pending.try_reserve(2).map_err(|_| Fault::Allocation)?;
+                    pending.push(b);
+                    pending.push(a);
                 }
                 Op::Inc(..) | Op::Dec(..) => requests.push(pc),
                 Op::Halt => unreachable!(),

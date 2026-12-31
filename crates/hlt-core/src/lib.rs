@@ -43,8 +43,10 @@ pub struct Program {
     entry: usize,
     code: Vec<Op>,
     lines: Vec<usize>,
-    expansion: Vec<Expansion>,
-    request_counts: Vec<u128>,
+    expansion: Box<[Expansion]>,
+    request_counts: Box<[u128]>,
+    // For Requests, the first INC, DEC or fork with two nonempty branches.
+    request_roots: Box<[usize]>,
 }
 
 impl Program {

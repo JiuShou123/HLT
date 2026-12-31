@@ -854,16 +854,18 @@ function request(input) {
   guard = setTimeout(() => fail('计算超时，请检查程序或减少执行流。'), 6000)
   worker.postMessage(input)
 }
-let after = ''
 function compile(action = '') {
   clear()
   dirty = false
-  after = action
+  playing = action === 'run'
+  waiting = playing || action === 'step'
   let seed = $('seed').value.trim()
   if (!/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n)
     return fail('种子须为 0 至 2⁶⁴−1 的整数')
   const current = (worker = new Worker(workerURL))
-  worker.onerror = (e) => fail(e.message || '无法启动 Worker')
+  worker.onerror = (e) => {
+    if (worker === current) fail(e.message || '无法启动 Worker')
+  }
   worker.onmessage = ({ data }) => {
     if (worker !== current) return
     clearTimeout(guard)
@@ -896,12 +898,7 @@ function compile(action = '') {
       pos = Math.max(0, pos - drop)
       first += drop
     }
-    const a = after
-    after = ''
-    if (a === 'run') {
-      playing = true
-      playTick()
-    } else if (a === 'step' || waiting) {
+    if (waiting) {
       waiting = false
       advance()
     } else render()
@@ -917,6 +914,7 @@ function advance() {
   } else if (frames.length && frames[pos].status === '就绪') {
     waiting = true
     if (!loading) request(null)
+    renderPlayback(frames[pos])
     return
   } else {
     pause()
@@ -999,8 +997,7 @@ function mark() {
 }
 const diff = (n) =>
   pos ? BigInt(frames[pos].values[n]) - BigInt(frames[pos - 1].values[n]) : 0n
-function render() {
-  const f = frames[pos]
+function renderPlayback(f) {
   $('state').textContent =
     err ||
     (dirty
@@ -1023,13 +1020,18 @@ function render() {
         : '#efcc90',
   )
   $('run').innerHTML = playing ? icon('pause') + '暂停' : icon('play') + '运行'
+  $('step').disabled = !!(f && f.status !== '就绪') || loading
+  $('run').disabled = loading && !playing
+  $('forward').disabled = !f || $('step').disabled
+}
+function render() {
+  const f = frames[pos]
+  renderPlayback(f)
   $('mode').textContent =
     Object.keys(files).length > 1 || /^\s*(@|USE\s*\()/m.test(files[entry])
       ? 'HLT-Static'
       : 'HLT-Core'
   $('flat').disabled = !source
-  $('step').disabled = !!(f && f.status !== '就绪') || loading
-  $('run').disabled = loading && !playing
   $('only').style.visibility =
     names.length === roots || !f ? 'hidden' : 'visible'
   $('stats').textContent = (f?.tick ?? 0) + ' 拍　' + (f?.steps ?? 0) + ' 微步'
@@ -1043,7 +1045,6 @@ function render() {
       : f.tick + ' 拍'
   $('progress').title = end ? '已记录 ' + first + ' 至 ' + end.tick + ' 拍' : ''
   $('back').disabled = !pos
-  $('forward').disabled = !f || $('step').disabled
   $('reset').disabled = !f && !loading
   $('chart').classList.toggle('chosen', !table)
   $('table').classList.toggle('chosen', table)
