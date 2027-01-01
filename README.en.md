@@ -2,11 +2,13 @@
 
 [简体中文](README.md) · English · [Download the preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) · [Try HLT Playground](https://jiushou123.github.io/HLT/) · [Offline HTML](https://github.com/JiuShou123/HLT/raw/refs/heads/main/playground/HLT.html)
 
-HLT is a **family of programming languages** based on SCM-RA. It provides a **laboratory for exploring discrete time and concurrency control**.
+HLT is a family of experimental programming languages based on counter machines. It began as part of a programming game that is still in development.
+
+HLT lets multiple execution flows operate on shared counters in discrete time, with random arbitration for competing requests. We call this model SCM-RA (Synchronous Counter Machine with Random Arbitration).
 
 ## SCM-RA
 
-SCM-RA is a **synchronous counter machine with randomized arbitration**. It extends a sequential counter machine with `FORK`, which splits an execution flow into two. Multiple flows can act on the same counter in the same tick. When requests compete for a limited supply, the machine uses randomized arbitration. The CLI accepts a seed for replaying experiments, and the Rust library accepts custom random sources. Uniform arbitration assumes independent, uniformly distributed random words.
+SCM-RA is the name we use in this project for a **synchronous counter machine with random arbitration**. It extends a sequential counter machine with `FORK`, which splits an execution flow into two. Multiple flows can act on the same counter in the same tick. When requests compete for a limited supply, the machine uses randomized arbitration. The CLI accepts a seed for replaying experiments, and the Rust library accepts custom random sources. Uniform arbitration assumes independent, uniformly distributed random words.
 
 Even without `FORK`, the sequential subset can simulate a Turing machine given unbounded counter values. The idealized model is therefore Turing complete. In practice, the host's resources and the experiment's budgets limit each run.
 
@@ -71,11 +73,23 @@ HLT-Static extends HLT-Core with multiple files, parameter references, private n
 
 Every valid HLT-Static project can be expanded before execution into a semantically equivalent HLT-Core program. The resulting node set and control graph remain finite and fixed.
 
----
+## HLT-Dynamic
+
+HLT-Dynamic adds recursive file calls. Each parent instance and call site identifies one child. Returning to the same site in the same parent reuses its private nodes. Recursion changes the parent, so each level has its own state.
+
+The experimental D1 implementation checks whether the current zero-time expansion is finite before collecting requests. By default, `check` and `run` select Core, Static or Dynamic automatically. Recursive file calls select Dynamic. Use `--core`, `--static` or `--dynamic` to choose a layer explicitly.
 
 ## Quick start
 
-[Download the 0.1.3 preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) to run single-file HLT-Core programs. Unpack the archive and open a terminal in the directory containing `examples`. The commands below use Linux syntax. In Windows PowerShell, replace `./hlt` with `.\hlt.exe`.
+| Where to run | Supported programs | Getting started |
+| --- | --- | --- |
+| Browser | Core, Static and Dynamic D1 | [Open Playground](https://jiushou123.github.io/HLT/) or open [HLT.html](playground/HLT.html) locally |
+| [0.1.3 preview](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) | Single-file Core from 0.1.3 | Try the race below |
+| Development build | Core, Static and Dynamic D1 | Build the CLI from source for recursion |
+
+### Replay a race
+
+Unpack the archive and open a terminal in the directory containing `examples`. The commands below use Linux syntax. In Windows PowerShell, replace `./hlt` with `.\hlt.exe`.
 
 In [race.hlt](examples/race.hlt), two flows compete for the only unit in A. The winner scores one point on the next tick. The nodes 左 and 右 record the left and right scores.
 
@@ -96,7 +110,7 @@ Both runs take **2 ticks and 3 steps**. A reaches zero on the first tick. On the
 
 ## Run from source
 
-The development version (0.2.0-dev) includes HLT-Core and HLT-Static. With Rust 1.93 or later and Cargo installed, run this command from the repository root to watch the same race tick by tick.
+The development version (0.2.0-dev) includes HLT-Core, HLT-Static and HLT-Dynamic. With Rust 1.93 or later and Cargo installed, run this command from the repository root to watch the same race tick by tick.
 
 ```sh
 cargo run --locked -- run examples/race.hlt --seed 42 --each-tick
@@ -109,6 +123,8 @@ tick=2 A=0 左=0 右=1
 halted · ticks=2 steps=3
 ```
 
+### Expand a project
+
 For a multi-file project, specify just the entry file. These commands run [main.hlt](examples/static/basic/main.hlt), expand the project into a standalone HLT-Core file and run that file. Choose a new filename for the export.
 
 ```sh
@@ -118,6 +134,14 @@ cargo run --locked -- run flat.hlt --core
 ```
 
 Both runs take **88 ticks and 88 steps** and finish with A = 3, B = 5 and C = D = 8. Open `flat.hlt` to see how the compiler represents each instance's private nodes and operations.
+
+### Follow a recursive call
+
+Run [the lamp example](examples/dynamic/main.hlt) and watch the private nodes whose values differ from their initial values. Four lamps light up and go out in reverse order. After 17 ticks, 深度 (depth) is 0 and 归来 (returns) is 4.
+
+```sh
+cargo run --locked -- run examples/dynamic/main.hlt --private --each-tick
+```
 
 ## Experiments
 
@@ -130,15 +154,17 @@ Both runs take **88 ticks and 88 steps** and finish with A = 3, B = 5 and C = D 
 | HLT-Core | [Zero-time divergence](examples/diverge.hlt) | The first tick commits with A = 1. The second tick never begins. |
 | HLT-Static | [Two call sites](examples/static/identity/separate.hlt) | Each flow increments its own private node. Both finish at 1. |
 | HLT-Static | [One call site](examples/static/identity/shared.hlt) | Both flows increment the same private node. It finishes at 2. |
+| HLT-Dynamic | [Lamps](examples/dynamic/main.hlt) | Each recursive level holds its own lamp. |
+| HLT-Dynamic | [Tick 2027](examples/dynamic/birthday/main.hlt) | Recursion and FORK complete 4053 steps in 2027 ticks. |
 
 ## Build and test
 
-The workspace contains the model library `hlt-core`, the static expansion library `hlt-static` and the command-line tool `hlt-cli`. From the repository root, build the executable, run the tests and generate the library documentation.
+The workspace contains the unified compiler and runtime API `hlt`, the model library `hlt-core`, the static expansion library `hlt-static`, the Dynamic reference machine `hlt-dynamic` and the command-line tool `hlt-cli`. From the repository root, build the executable, run the tests and generate the library documentation.
 
 ```sh
 cargo build --release --locked
 cargo test --workspace --locked
-cargo doc --locked --no-deps -p hlt-core -p hlt-static
+cargo doc --locked --no-deps -p hlt -p hlt-core -p hlt-static -p hlt-dynamic
 ```
 
 The executable is at `target/release/hlt` or `target/release/hlt.exe`. Library documentation is under `target/doc/`.

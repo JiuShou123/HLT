@@ -2,11 +2,13 @@
 
 简体中文 · [English](README.en.md) · [下载预览版](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) · [在线体验 Playground](https://jiushou123.github.io/HLT/) · [下载离线 HTML](https://github.com/JiuShou123/HLT/raw/refs/heads/main/playground/HLT.html)
 
-HLT 是以 SCM-RA 模型为基准设计的**编程语言系列**，它的定位是一个**研究离散时间与并发控制理论的编程实验工具**，而非生产力工具。
+HLT 是一门基于计数器机的实验性编程语言系列，起源于一款编程游戏的开发过程（暂未上线）。
+
+HLT 采用多分支同步执行与随机仲裁机制，允许多个执行流在离散时间下并行操作共享节点。为了便于描述，我们将这套计算模型称为 SCM-RA（Synchronous Counter Machine with Random Arbitration）。
 
 ## SCM-RA
 
-SCM-RA 是一个**同步随机仲裁计数器机模型**。在串行计数器机的基础上，SCM-RA 引入了 `FORK` 操作，能够分裂多条执行流，让多条执行流**同拍并行**执行，每条执行流在一拍内执行一个微步，不同执行流可以访问同一个节点。对于可能发生的并发冲突，SCM-RA 采用**随机仲裁**的处理策略。命令行支持指定随机种子来重放实验，使用 Rust 库还可以自定义随机源。模型中的均匀仲裁以独立、均匀的随机字为前提。
+SCM-RA 是本项目提出的一个**同步随机仲裁计数器机模型**，并非学术界的正式模型。在串行计数器机的基础上，SCM-RA 引入了 `FORK` 操作，能够分裂多条执行流，让多条执行流**同拍并行**执行，零时间展开后每条剩余的执行流在一拍内执行一个微步，不同执行流可以访问同一个节点。对于可能发生的并发冲突，SCM-RA 采用**随机仲裁**的处理策略。命令行支持指定随机种子来重放实验，使用 Rust 库还可以自定义随机源。模型中的均匀仲裁以独立、均匀的随机字为前提。
 
 即使不使用 `FORK`，SCM-RA 的串行子集也能够在计数器取值无界的理想条件下模拟图灵机，因此 SCM-RA 具有图灵完备性，但实际运行受宿主机资源和实验预算限制。
 
@@ -30,7 +32,7 @@ SCM-RA 是一个**同步随机仲裁计数器机模型**。在串行计数器机
 
 ## HLT 基础操作
 
-每个程序从 `start` 别名指代的基础操作开始（允许链式别名）。`N` 表示节点，`p`、`yes`、`no` 等表示后继操作。
+执行从 `start` 指向的入口开始，允许链式别名。`N` 表示节点，`p`、`yes`、`no` 等表示后继操作。
 
 | 操作                  | 拍数  | 微步数 | 含义                                                         |
 | --------------------- | ----- | -----: | ------------------------------------------------------------ |
@@ -71,32 +73,41 @@ HLT-Static 在 HLT-Core 的基础上引入多文件、参数引用、私有节�
 
 每个合法的 HLT-Static 工程均可在执行前展开为一个语义等价的 HLT-Core 程序。展开后的节点集合与控制图仍然有限且固定。
 
----
+## HLT-Dynamic
+
+HLT-Dynamic 允许文件递归调用。每个父实例中的每一处调用都对应一个子实例。回到同一父实例的同一处调用，会沿用原来的私有节点。递归进入下一层时，父实例变化，下一层也就有了自己的私有节点。
+
+实验版 D1 在收集请求前判定本轮零时间展开能否结束。`check` 和 `run` 默认在 Core、Static 和 Dynamic 之间自动选择，遇到递归文件调用时使用 Dynamic。也可以用 `--core`、`--static` 或 `--dynamic` 指定层次。
 
 ## 快速开始
 
-[下载预览版](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3)（0.1.3）可直接运行 HLT-Core 单文件程序。解压后，在包含 `examples` 的目录打开终端。以下命令适用于 Linux，使用 Windows PowerShell 时将 `./hlt` 换成 `.\hlt.exe`。
+| 运行环境 | 支持范围 | 从哪里开始 |
+| --- | --- | --- |
+| 浏览器 | Core、Static、Dynamic D1 | [打开 Playground](https://jiushou123.github.io/HLT/) 或在本地打开 [HLT.html](playground/HLT.html) |
+| [预览包 0.1.3](https://github.com/JiuShou123/HLT/releases/tag/v0.1.3) | 该版本的单文件 Core | 直接运行下方的竞争实验 |
+| 源码开发版 | Core、Static、Dynamic D1 | 按下文从源码运行，可尝试递归 |
 
-在 [race.hlt](examples/race.hlt) 中，两条执行流同时尝试取走 A 中唯一的单位。成功的一方在下一拍为自己加一分。
+### 用预览包重放一场竞争
 
-```hlt
-A = 1
-左 = 0
-右 = 0
-
-start = FORK(DEC(A, INC(左, HALT), HALT), DEC(A, INC(右, HALT), HALT))
-```
+解压后，在包含 `examples` 的目录打开终端。运行 [race.hlt](examples/race.hlt)，用两个种子重放同一场竞争。
 
 ```sh
+# Windows
+.\hlt.exe run examples/race.hlt --seed 42
+.\hlt.exe run examples/race.hlt --seed 2
+
+# Linux
 ./hlt run examples/race.hlt --seed 42
 ./hlt run examples/race.hlt --seed 2
 ```
+
+两条执行流同时尝试取走 A 中唯一的单位，成功的一方在下一拍为自己加一分。
 
 两次运行都消耗 **2 拍、3 微步**。第一拍结束时，A 的值均为 0。第二拍结束时，种子 42 对应右方得分，种子 2 对应左方得分。去掉 `--seed` 可使用系统随机源。
 
 ## 从源码运行
 
-源码开发版（0.2.0-dev）包含 HLT-Core 与 HLT-Static。使用 Rust 1.93 或更高版本及 Cargo，在仓库根目录执行以下命令，即可逐拍观察同一场竞争。
+源码开发版（0.2.0-dev）包含 HLT-Core、HLT-Static 和 HLT-Dynamic。使用 Rust 1.93 或更高版本及 Cargo，在仓库根目录执行以下命令，即可逐拍观察同一场竞争。
 
 ```sh
 cargo run --locked -- run examples/race.hlt --seed 42 --each-tick
@@ -109,6 +120,8 @@ tick=2 A=0 左=0 右=1
 halted · ticks=2 steps=3
 ```
 
+### 展开一个多文件工程
+
 对于多文件工程，只需指定入口文件。下面先运行 [main.hlt](examples/static/basic/main.hlt)，再将整个工程展开为独立的 HLT-Core 文件并运行。导出时需使用尚不存在的文件名。
 
 ```sh
@@ -118,6 +131,14 @@ cargo run --locked -- run flat.hlt --core
 ```
 
 两次运行都消耗 **88 拍、88 微步**，最终 A = 3，B = 5，C = D = 8。可直接打开 `flat.hlt`，查看各个接口实例的私有节点与操作如何展开。
+
+### 观察一次递归
+
+运行[点灯程序](examples/dynamic/main.hlt)。`--private` 会列出偏离初值的子实例节点。四盏灯逐层点亮，再按相反的顺序熄灭。第 17 拍结束时，深度 = 0，归来 = 4。
+
+```sh
+cargo run --locked -- run examples/dynamic/main.hlt --private --each-tick
+```
 
 ## 实验示例
 
@@ -130,15 +151,17 @@ cargo run --locked -- run flat.hlt --core
 | HLT-Core   | [零时间发散](examples/diverge.hlt)                    | 第一拍提交后 A = 1，第二拍无法开始                  |
 | HLT-Static | [两个调用位置](examples/static/identity/separate.hlt) | 两条执行流各自修改一个私有节点，两个节点的值均为 1  |
 | HLT-Static | [同一调用位置](examples/static/identity/shared.hlt)   | 两条执行流修改同一个私有节点，节点的值为 2          |
+| HLT-Dynamic | [递归点灯](examples/dynamic/main.hlt) | 每层拥有自己的灯，回程时逆序熄灭 |
+| HLT-Dynamic | [第 2027 拍](examples/dynamic/birthday/main.hlt) | 递归与分裂共消耗 2027 拍、4053 微步 |
 
 ## 构建与测试
 
-工作区包含计算模型库 `hlt-core`、静态展开库 `hlt-static` 和命令行工具 `hlt-cli`。在仓库根目录依次构建、测试并生成库文档。
+工作区包含统一编译与执行接口 `hlt`、计算模型库 `hlt-core`、静态展开库 `hlt-static`、动态参考机 `hlt-dynamic` 和命令行工具 `hlt-cli`。在仓库根目录依次构建、测试并生成库文档。
 
 ```sh
 cargo build --release --locked
 cargo test --workspace --locked
-cargo doc --locked --no-deps -p hlt-core -p hlt-static
+cargo doc --locked --no-deps -p hlt -p hlt-core -p hlt-static -p hlt-dynamic
 ```
 
 可执行文件位于 `target/release/hlt` 或 `target/release/hlt.exe`。库文档位于 `target/doc/`。
