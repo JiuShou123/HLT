@@ -1,5 +1,4 @@
-use hlt_core::{Limits, Machine, Random, SplitMix64, Status, System, compile};
-use hlt_static::{Expansion, Options};
+use hlt::{Check, Compiler, Layer, Limits, Machine, Mode, Status};
 use std::{
     env,
     error::Error,
@@ -11,13 +10,16 @@ use std::{
     str::FromStr,
 };
 
-const HELP: &str = "HLT Static · synchronous counters
-hlt check FILE [--core | --args VALUE... | --args NAME=VALUE...]
+const HELP: &str = "HLT · synchronous counters
+hlt check FILE [--core | --static | --dynamic] [--args ...] [--max-analysis N]
+hlt run FILE [--core | --static | --dynamic] [--args ...] [--seed N | --rng system]
+             [--ticks N] [--steps N] [--flows N] [--trace] [--each-tick] [--root-only]
+             [--nodes N] [--private] [--max-dirty-nodes N] [--max-expansion-work N]
+             [--max-analysis N]
 hlt expand FILE [-o FILE]
-hlt run FILE [--core | --args VALUE... | --args NAME=VALUE...] [--ticks N] [--steps N] [--nodes N] [--flows N] [--trace]
-             [--root-only] [--each-tick]
-             [--rng system | --rng splitmix64 --seed N]
 
+Auto selects Core, Static or Dynamic (recursive file calls).
+--nodes is for Core/Static. --private and --max-* are Dynamic options.
 --seed N alone selects splitmix64. The default source is system.
 expand writes standalone Core source. Set HLT_LIB for ~/ imports.
 check inspects interface parameters unless --args supplies a concrete call.
@@ -55,7 +57,10 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
     let mut each_tick = false;
     let mut seed = None;
     let mut algo = None;
-    let mut core = false;
+    let mut compiler = Compiler::default();
+    let mut nodes_set = false;
+    let mut private = false;
+    let mut dynamic_option = false;
     let mut output = None;
     while let Some(flag) = args.next() {
         if cmd == "expand" {
@@ -84,8 +89,22 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
             supplied = Some(values);
             continue;
         }
-        if flag == "--core" && !core {
-            core = true;
+        if matches!(flag.to_str(), Some("--core" | "--static" | "--dynamic")) {
+            if compiler.mode != Mode::Auto {
+                return Err("choose one of --core, --static, --dynamic".into());
+            }
+            compiler.mode = if flag == "--core" {
+                Mode::Core
+            } else if flag == "--static" {
+                Mode::Static
+            } else {
+                Mode::Dynamic
+            };
+            continue;
+        }
+        if flag == "--max-analysis" {
+            dynamic_option = true;
+            compiler.options.max_analysis = number("--max-analysis", &mut args)?;
             continue;
         }
         if cmd == "check" {
@@ -96,7 +115,19 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
             "--ticks" => limits.ticks = number(flag, &mut args)?,
             "--steps" => limits.steps = number(flag, &mut args)?,
             "--flows" => limits.flows = number(flag, &mut args)?,
-            "--nodes" => limits.nodes = number(flag, &mut args)?,
+            "--nodes" => {
+                nodes_set = true;
+                limits.nodes = number(flag, &mut args)?;
+            }
+            "--max-dirty-nodes" => {
+                dynamic_option = true;
+                limits.dirty_nodes = number(flag, &mut args)?
+            }
+            "--max-expansion-work" => {
+                dynamic_option = true;
+                limits.expansion_work = number(flag, &mut args)?
+            }
+            "--private" => private = true,
             "--trace" => trace = true,
             "--root-only" => root_only = true,
             "--each-tick" => each_tick = true,
@@ -114,52 +145,18 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
             _ => return Err(format!("unknown option {flag}").into()),
         }
     }
-    if core && supplied.is_some() {
+    if compiler.mode == Mode::Core && supplied.is_some() {
         return Err("--core cannot be combined with --args".into());
     }
-    let options = Options::default();
-    let mut rng: Box<dyn Random> = match (algo.as_deref(), seed) {
-        (None | Some("system"), None) => Box::new(System),
-        (None | Some("splitmix64"), Some(n)) => Box::new(SplitMix64(n)),
+    match (algo.as_deref(), seed) {
+        (None | Some("system"), None) | (None | Some("splitmix64"), Some(_)) => (),
         _ => return Err("use --rng system without a seed, or --rng splitmix64 --seed N".into()),
-    };
-    let Expansion {
-        program: p,
-        source,
-        origins,
-        root,
-    } = if core {
-        let source = fs::read_to_string(&file)?;
-        let program = compile(&source).map_err(|e| format!("{}: {e}", file.display()))?;
-        Expansion {
-            root: hlt_static::RootLayout::all(&program),
-            program,
-            source,
-            origins: vec![],
-        }
-    } else if cmd == "expand" {
-        hlt_static::compile_file(&file, &options)?
-    } else if cmd == "check" && supplied.is_none() {
-        match hlt_static::check_file(&file, &options)? {
-            hlt_static::Check::Program(e) => e,
-            hlt_static::Check::Interface(info) => {
-                writeln!(
-                    out,
-                    "Interface: {}",
-                    file.file_stem().unwrap_or_default().to_string_lossy()
-                )?;
-                writeln!(out, "Parameters: {}", info.parameters.len())?;
-                for (name, kind) in info.parameters {
-                    writeln!(out, "  {name}  {kind:?}")?;
-                }
-                writeln!(out, "Private nodes: {}", info.private_nodes)?;
-                return Ok(0);
-            }
-        }
-    } else {
-        hlt_static::compile_with_args(&file, &options, supplied.as_deref().unwrap_or_default())?
-    };
+    }
+    if private && root_only {
+        return Err("--private conflicts with --root-only".into());
+    }
     if cmd == "expand" {
+        let source = compiler.expand(&file)?;
         if let Some(path) = output {
             fs::File::create_new(path)?.write_all(source.as_bytes())?;
         } else {
@@ -168,61 +165,156 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
         }
         return Ok(0);
     }
-    drop(source);
-    let location = |line: usize| match line.checked_sub(1).and_then(|i| origins.get(i)) {
-        Some(origin) => format!("{}:{}", origin.file.display(), origin.line),
-        None => line.to_string(),
+    let args = if cmd == "check" {
+        supplied.as_deref()
+    } else {
+        Some(supplied.as_deref().unwrap_or_default())
     };
-    let mut vm = Machine::new(&p);
-    vm.limits = limits;
-    if cmd == "check" {
-        let status = vm.status();
-        write!(out, "nodes={} entry=", p.names().len())?;
-        match status {
-            Status::Divergent { line } if !origins.is_empty() => {
-                writeln!(out, "Divergent at {}", location(line))?
-            }
-            _ => writeln!(out, "{status:?}")?,
+    let entry = match compiler.check(&file, args) {
+        Err(e @ hlt::Error::Limit(_)) => {
+            writeln!(out, "{e}")?;
+            return Ok(2);
         }
-        return Ok(if matches!(status, Status::Divergent { .. }) {
-            3
+        result => result?,
+    };
+    let dynamic = entry.layer() == Layer::Dynamic;
+    if dynamic && nodes_set {
+        return Err("--nodes is static; use --max-dirty-nodes with Dynamic".into());
+    }
+    if !dynamic && (private || dynamic_option) {
+        return Err("option requires Dynamic mode".into());
+    }
+    let p = match entry {
+        Check::StaticInterface(info) => {
+            writeln!(
+                out,
+                "Interface: {}",
+                file.file_stem().unwrap_or_default().to_string_lossy()
+            )?;
+            writeln!(out, "Parameters: {}", info.parameters.len())?;
+            for (name, kind) in info.parameters {
+                writeln!(out, "  {name}  {kind:?}")?;
+            }
+            writeln!(out, "Private nodes: {}", info.private_nodes)?;
+            return Ok(0);
+        }
+        Check::DynamicInterface(sigs) => {
+            for sig in sigs {
+                write!(out, "Interface")?;
+                for (n, k) in sig.parameters {
+                    write!(
+                        out,
+                        " {n}={}",
+                        match k {
+                            hlt::DynamicKind::Node => "Node",
+                            hlt::DynamicKind::Operation => "Operation",
+                            hlt::DynamicKind::Unused(_) => "Unconstrained",
+                        }
+                    )?;
+                }
+                writeln!(
+                    out,
+                    " private={} finite={}",
+                    sig.private_nodes,
+                    match sig.requires {
+                        None => "never".into(),
+                        Some(s) if s.is_empty() => "always".into(),
+                        Some(s) => s.join("&"),
+                    }
+                )?;
+            }
+            return Ok(0);
+        }
+        Check::Program(p) => p,
+    };
+    let mut vm = if let Some(seed) = seed {
+        p.seeded(seed)
+    } else {
+        p.machine()
+    };
+    vm.limits = limits;
+    let location = |path: &std::path::Path, line: usize| {
+        if path.as_os_str().is_empty() {
+            line.to_string()
         } else {
-            0
-        });
+            format!("{}:{line}", path.display())
+        }
+    };
+    if cmd == "check" {
+        if let Some(e) = p.flat() {
+            write!(out, "nodes={} entry=", e.program.names().len())?;
+        } else {
+            write!(
+                out,
+                "templates={} root_nodes={} entry=",
+                p.templates().unwrap(),
+                p.root_nodes()
+            )?;
+        }
+        if let Some((file, line)) = vm.divergence_origin() {
+            if file.as_os_str().is_empty() {
+                writeln!(out, "{:?}", vm.status())?;
+            } else {
+                writeln!(out, "Divergent at {}", location(file, line))?;
+            }
+            return Ok(3);
+        }
+        writeln!(out, "{:?}", vm.status())?;
+        return Ok(0);
     }
-    let nodes = if root_only {
-        root.nodes
-    } else {
-        0..p.names().len()
-    };
-    let visible_aliases = if root_only {
-        &p.aliases()[root.aliases]
-    } else {
-        p.aliases()
-    };
     let mut aliases = std::collections::HashMap::<usize, Vec<&str>>::new();
-    for (alias, id) in visible_aliases {
-        aliases.entry(*id).or_default().push(alias);
+    if let Some(e) = p.flat() {
+        let names = if root_only {
+            &e.program.aliases()[e.root.aliases.clone()]
+        } else {
+            e.program.aliases()
+        };
+        let start = if root_only { e.root.nodes.start } else { 0 };
+        for (name, i) in names {
+            if let Some(index) = i.checked_sub(start) {
+                aliases.entry(index).or_default().push(name);
+            }
+        }
     }
-    // Stream snapshots directly. Memory usage is independent of tick count.
     let report = |out: &mut dyn Write, vm: &Machine<'_>| -> io::Result<()> {
         if each_tick {
             write!(out, "tick={}", vm.ticks())?;
         }
         let sep = if each_tick { "=" } else { " = " };
-        for id in nodes.clone() {
+        let mut row = |i: usize, name: &str, v: &hlt::BigUint| -> io::Result<()> {
             if each_tick {
                 write!(out, " ")?;
             }
-            write!(out, "{}", p.names()[id])?;
-            if let Some(extra) = aliases.get(&id) {
+            write!(out, "{name}")?;
+            if let Some(extra) = aliases.get(&i) {
                 for a in extra {
                     write!(out, "{sep}{a}")?;
                 }
             }
-            write!(out, "{sep}{}", vm.values()[id])?;
+            write!(out, "{sep}{v}")?;
             if !each_tick {
                 writeln!(out)?;
+            }
+            Ok(())
+        };
+        let nodes = if root_only { vm.roots() } else { vm.nodes() };
+        for (i, (name, value)) in nodes.enumerate() {
+            row(i, name, value)?;
+        }
+        if private {
+            use std::fmt::Write as _;
+            let mut label = String::new();
+            for (path, n, v) in vm.private_dirty() {
+                label.clear();
+                label.push('[');
+                for (i, j) in path.iter().enumerate() {
+                    if i > 0 {
+                        label.push('.');
+                    }
+                    write!(label, "{j}").unwrap();
+                }
+                write!(label, "].{n}").unwrap();
+                row(usize::MAX, &label, v)?;
             }
         }
         if each_tick {
@@ -235,41 +327,48 @@ fn run(out: &mut impl Write) -> Result<u8, Box<dyn Error>> {
     }
     let (exit, outcome) = loop {
         let before = vm.ticks();
-        let status = match vm.step(&mut *rng) {
-            Ok(status) => status,
-            Err(e) => {
-                break (
-                    if e == hlt_core::Fault::Random { 4 } else { 2 },
-                    e.to_string(),
-                );
-            }
+        let status = match vm.step() {
+            Ok(s) => s,
+            Err(e) => break (if e.is_random() { 4 } else { 2 }, e.to_string()),
         };
-        if trace && vm.ticks() != before {
-            for &pc in vm.executed() {
-                writeln!(
-                    out,
-                    "tick={} line={} {:?}",
-                    vm.ticks(),
-                    location(p.lines()[pc]),
-                    p.instructions()[pc]
-                )?;
+        if vm.ticks() != before {
+            if trace {
+                for r in vm.requests() {
+                    write!(
+                        out,
+                        "tick={} line={} ",
+                        vm.ticks(),
+                        location(r.file, r.line)
+                    )?;
+                    if let Some(op) = r.instruction {
+                        writeln!(out, "{op:?}")?;
+                    } else {
+                        writeln!(out, "{}", if r.inc { "INC" } else { "DEC" })?;
+                    }
+                }
             }
-        }
-        if each_tick && vm.ticks() != before {
-            report(out, &vm)?;
+            if each_tick {
+                report(out, &vm)?;
+            }
         }
         match status {
             Status::Ready => (),
-            Status::Halted => break (0, "halted".to_string()),
-            Status::Divergent { line } => {
+            Status::Halted => break (0, "halted".to_owned()),
+            Status::Divergent { .. } => {
+                let (file, line) = vm.divergence_origin().unwrap();
+                let prefix = if dynamic { "" } else { "line " };
                 break (
                     3,
-                    format!("zero-time divergence from line {}", location(line)),
+                    format!("zero-time divergence from {prefix}{}", location(file, line)),
                 );
             }
         }
     };
-    writeln!(out, "{outcome} · ticks={} steps={}", vm.ticks(), vm.steps())?;
+    write!(out, "{outcome} · ticks={} steps={}", vm.ticks(), vm.steps())?;
+    if let Some(n) = vm.dirty_nodes() {
+        write!(out, " dirty={n}")?;
+    }
+    writeln!(out)?;
     if !each_tick {
         report(out, &vm)?;
     }

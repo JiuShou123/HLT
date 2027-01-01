@@ -1,0 +1,6 @@
+@(N, R, done)
+USE(dive)
+灯 = 0
+start = DEC(N, NEXT, done)
+        INC(灯, dive(N, R, 回程))
+回程 = DEC(灯, INC(R, done), HALT)

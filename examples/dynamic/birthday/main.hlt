@@ -1,0 +1,8 @@
+# 第 2027 拍 · 递归版
+# 给 JiuShou。这里的每一盏灯，都有自己的地址。
+USE(light)
+深度 = 506
+快乐 = 0
+
+start = light(深度, 快乐, 许愿)
+许愿 = FORK(DEC(深度, HALT), INC(快乐, INC(快乐, HALT)))

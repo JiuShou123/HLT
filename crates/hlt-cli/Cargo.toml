@@ -14,5 +14,4 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-hlt-core = { path = "../hlt-core" }
-hlt-static = { path = "../hlt-static" }
+hlt = { path = "../hlt" }

@@ -49,7 +49,7 @@ impl Inputs {
 
 // A CLI alias must resolve to a supplied value. Resolve chains iteratively so
 // argument order is irrelevant and a cycle cannot overflow the call stack.
-fn values<'a>(
+pub fn values<'a>(
     names: &[String],
     args: &'a [String],
 ) -> Result<Vec<Option<(&'a str, bool)>>, String> {

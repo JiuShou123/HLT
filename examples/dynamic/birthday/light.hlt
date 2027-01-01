@@ -1,0 +1,11 @@
+# 每深入一层，点亮一盏灯，把回来的路交给下一层。
+# 走到尽头，就沿原路一盏盏熄灭它们。
+@(N, X, done)
+USE(light)
+灯 = 0
+
+祝福 = INC(X, HALT)
+start = FORK(祝福, DEC(N, 点灯, done))
+点灯 = FORK(祝福, INC(灯, light(N, X, 回来)))
+回来 = FORK(祝福, DEC(灯, 归途, HALT))
+归途 = FORK(祝福, DEC(灯, HALT, done))

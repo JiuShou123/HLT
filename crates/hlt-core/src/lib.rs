@@ -18,7 +18,7 @@ pub mod syntax;
 pub use compiler::{Diagnostic, compile};
 pub use machine::{Fault, Limits, Machine, Status};
 pub use num_bigint::BigUint;
-pub use random::{Random, SplitMix64, System};
+pub use random::{Random, SplitMix64, System, select_winners};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
@@ -68,5 +68,10 @@ impl Program {
     }
     pub fn expansions(&self) -> &[Expansion] {
         &self.expansion
+    }
+}
+impl Program {
+    pub fn initial(&self) -> &[BigUint] {
+        &self.initial
     }
 }

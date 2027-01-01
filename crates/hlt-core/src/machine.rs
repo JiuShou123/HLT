@@ -1,4 +1,4 @@
-use crate::{BigUint, Expansion, Op, Program, Random, random::choose};
+use crate::{BigUint, Expansion, Op, Program, Random, random::select_winners};
 use std::{collections::BTreeMap, fmt};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,13 +201,8 @@ impl<'a> Machine<'a> {
             let wins = usize::try_from(&self.values[x])
                 .unwrap_or(usize::MAX)
                 .min(count);
-            // Sample without replacement, without permuting the next frontier.
-            for i in 0..wins {
-                if wins < count {
-                    let j = i + choose(count - i, rng)?;
-                    take.swap(i, j);
-                }
-                let w = take[i];
+            select_winners(&mut take, wins, rng)?;
+            for &w in &take[..wins] {
                 let Op::Dec(_, yes, _) = self.p.code[requests[w]] else {
                     unreachable!()
                 };

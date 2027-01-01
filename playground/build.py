@@ -30,13 +30,15 @@ def adapt(path, old, new):
 
 def build_vm():
     # Adapt only disposable build copies. The native crates stay untouched.
-    for name in ('hlt-static', 'hlt-core'):
+    for name in ('hlt-static', 'hlt-core', 'hlt-dynamic', 'hlt'):
         target = OUT / 'crates' / name
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(ROOT / 'crates' / name, target)
     shutil.copy(HERE / 'Cargo.lock', OUT)
-    write(OUT / 'Cargo.toml', read(ROOT / 'Cargo.toml').replace(', "crates/hlt-cli"', '') + """
+    workspace = read(ROOT / 'Cargo.toml')
+    workspace = workspace.replace(', "crates/hlt-cli"', '')
+    write(OUT / 'Cargo.toml', workspace + """
 [package]
 name = "playground"
 edition = "2024"
@@ -47,7 +49,7 @@ path = "../src/bridge.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-hlt-core = { path = "crates/hlt-core" }
+hlt = { path = "crates/hlt" }
 hlt-static = { path = "crates/hlt-static" }
 serde_json = "1"
 
@@ -66,7 +68,7 @@ strip = true
     adapt(lib, 'path.canonicalize().map_err(|e| e.to_string())?.into()', 'normal(&path).into()')
     adapt(lib, 'fs::read_to_string(path)', 'read_import(path,options.max_bytes)')
     text = read(lib)
-    adapt(lib, text[text.index('    let file: Rc<Path> = path\n'):text.index('    let files = HashMap::from')],
+    adapt(lib, text[text.index('    let file: Rc<Path> = path\n'):text.index('    Ok(file)')],
           '    let file: Rc<Path> = normal(path).into();\n')
     text = read(lib)
     adapt(lib, text[text.index('fn read_import('):text.index('struct Scope')], read(SRC / 'files.rs'))
@@ -88,6 +90,7 @@ def examples():
     computer.update({k: v for k, v in basic.items() if k != 'main.hlt'})
     computer['fetch.hlt'] = computer['fetch.hlt'].replace('../basic/copy', 'copy')
     demos.update({'复制与累加': basic, '四格机': computer, '星潮': folder(HERE / 'examples/tide')})
+    demos['递归点灯'] = folder(shared / 'dynamic')
     return demos
 
 

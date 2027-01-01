@@ -27,11 +27,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "hlt-cli"
+name = "hlt"
 version = "0.2.0-dev"
 dependencies = [
  "hlt-core",
+ "hlt-dynamic",
  "hlt-static",
+]
+
+[[package]]
+name = "hlt-cli"
+version = "0.2.0-dev"
+dependencies = [
+ "hlt",
 ]
 
 [[package]]
@@ -40,6 +48,14 @@ version = "0.2.0-dev"
 dependencies = [
  "getrandom",
  "num-bigint",
+]
+
+[[package]]
+name = "hlt-dynamic"
+version = "0.2.0-dev"
+dependencies = [
+ "hlt-core",
+ "hlt-static",
 ]
 
 [[package]]

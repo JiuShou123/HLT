@@ -9,10 +9,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "hlt"
+version = "0.2.0-dev"
+dependencies = [
+ "hlt-core",
+ "hlt-dynamic",
+ "hlt-static",
+]
+
+[[package]]
 name = "hlt-core"
 version = "0.2.0-dev"
 dependencies = [
  "num-bigint",
+]
+
+[[package]]
+name = "hlt-dynamic"
+version = "0.2.0-dev"
+dependencies = [
+ "hlt-core",
+ "hlt-static",
 ]
 
 [[package]]
@@ -66,7 +83,7 @@ dependencies = [
 name = "playground"
 version = "0.1.0"
 dependencies = [
- "hlt-core",
+ "hlt",
  "hlt-static",
  "serde_json",
 ]

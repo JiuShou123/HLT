@@ -1,3 +1,4 @@
+import { openLibrary } from './storage'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { EditorView } from '@codemirror/view'
 import { editorState, execution } from './editor'
@@ -123,28 +124,51 @@ const palette = [
   '#60cce5',
   '#e7ab86',
 ]
-const key = 'hlt.playground.1'
-let store = { projects: {}, current: '双路汇流' }
-try {
-  store = JSON.parse(localStorage.getItem(key)) || store
-} catch {}
-function persist() {
-  store.current = project
-  store.projects[project] = {
-    files,
-    folders: [...folders],
-    entry,
-    active,
-    seed: $('seed').value,
+let store
+let opening = false
+const failed = new Set<string>()
+let pending = 0
+function saveStatus() {
+  $('save').classList.toggle('error', failed.size > 0)
+  $('save').title = failed.size
+    ? '部分工程未保存，请下载备份后重新打开页面'
+    : pending ? '正在保存…' : '保存工程 (Ctrl S)'
+}
+window.addEventListener('beforeunload', (e) => {
+  if (pending || failed.size) {
+    e.preventDefault()
+    e.returnValue = true
   }
+})
+async function writeProject(name, snapshot) {
+  pending++
+  saveStatus()
   try {
-    localStorage.setItem(key, JSON.stringify(store))
-    $('save').classList.remove('error')
-    $('save').title = '保存工程 (Ctrl S)'
+    const target = await store.save(name, snapshot)
+    failed.delete(name)
+    if (target !== name && store.projects[name]?.files === snapshot?.files) {
+      store.projects[target] = store.projects[name]
+      delete store.projects[name]
+      if (project === name) {
+        project = target
+        $('project').querySelector('span').textContent = project
+      }
+      fileList()
+      alert('其他页面已更改或删除此工程。你的修改已另存为「' + target + '」。刷新后可查看最新工程列表。')
+    }
   } catch {
-    $('save').classList.add('error')
-    $('save').title = '浏览器本地存储不可用，请下载工程'
+    if (!snapshot) alert('删除失败，工程可能已在其他页面更改。请刷新后确认。')
+    else failed.add(name)
+  } finally {
+    pending--
+    saveStatus()
   }
+}
+function persist() {
+  if (opening) return
+  const snapshot = { files, folders: [...folders], entry, active, seed: $('seed').value }
+  store.projects[project] = snapshot
+  writeProject(project, snapshot)
 }
 function load(name, init?) {
   const saved = init ||
@@ -165,7 +189,9 @@ function load(name, init?) {
   view = null
   $('seed').value = saved.seed ?? '42'
   $('project').querySelector('span').textContent = name
+  opening = !init && !!store.projects[name]
   switchFile(saved.active || entry)
+  opening = false
   compile()
 }
 function change(name, text) {
@@ -266,16 +292,15 @@ function fileList() {
           )
         )
           return
+        writeProject(name, null)
+        failed.delete(name)
         delete store.projects[name]
         if (project === name)
           load(
             Object.keys(store.projects).find((k) => !Object.hasOwn(demos, k)) ||
               '双路汇流',
           )
-        else {
-          persist()
-          fileList()
-        }
+        else fileList()
       })
     $('projects').append(row)
   }
@@ -476,20 +501,12 @@ function newFile(old = '', dir = '') {
 on('new', () => newFile())
 on('newFolder', () => newFolder())
 on('newProject', newProject)
+const backupLimit = 16 * 1024 * 1024
 const manifest = '.hlt-project.json'
 function saveProject() {
   dialog('保存工程 · ' + project)
-  const json = JSON.stringify(
-    {
-      name: project,
-      entry,
-      seed: $('seed').value,
-      folders: [...folders],
-      files,
-    },
-    null,
-    2,
-  )
+  const meta = { name: project, entry, seed: $('seed').value, folders: [...folders] }
+  const tooLarge = () => alert('备份超过 16 MiB 恢复上限，请拆分工程或逐个下载文件。')
   button(
     body,
     '下载 ZIP',
@@ -501,8 +518,12 @@ function saveProject() {
         archive[prefix + folder + '/'] = new Uint8Array()
       for (const [path, text] of Object.entries(files))
         archive[prefix + path] = strToU8(text)
-      archive[prefix + project + '.json'] = strToU8(json)
-      download(project + '.zip', zipSync(archive))
+      archive[prefix + project + '.json'] = strToU8(JSON.stringify(meta))
+      if (Object.values(archive).reduce((n, bytes) => n + bytes.length, 0) > backupLimit)
+        return tooLarge()
+      const zip = zipSync(archive)
+      if (zip.length > backupLimit) return tooLarge()
+      download(project + '.zip', zip)
       modal.close()
     },
     '下载 ZIP · 工程文件夹和 JSON',
@@ -512,6 +533,8 @@ function saveProject() {
     '下载 JSON',
     'file-code-2',
     () => {
+      const json = JSON.stringify({ ...meta, files }, null, 2)
+      if (strToU8(json).length > backupLimit) return tooLarge()
       download(project + '.json', json)
       modal.close()
     },
@@ -609,7 +632,7 @@ function readZip(buffer) {
       )
         return false
       total += originalSize
-      if (total > 16 * 1024 * 1024) throw Error()
+      if (total > backupLimit) throw Error()
       return true
     },
   })
@@ -642,7 +665,7 @@ $('restore').onchange = async (e) => {
   e.target.value = ''
   if (!file) return
   try {
-    if (file.size > 16 * 1024 * 1024) throw Error()
+    if (file.size > backupLimit) throw Error()
     const obj = file.name.endsWith('.zip')
       ? readZip(await file.arrayBuffer())
       : JSON.parse(await file.text())
@@ -745,7 +768,7 @@ on('project', () => {
 on('about', () => {
   dialog('HLT Playground')
   body.innerHTML =
-    '<p>0.2.0-dev · Rust / WebAssembly</p><p>Ctrl + Enter　编译入口文件<br>F5　运行 / 暂停　　F10　单拍<br>Ctrl + S　保存工程（ZIP / JSON）</p><p>编译只初始化节点。滚轮缩放时间轴，拖动平移，点击跳到该拍。定位按钮恢复跟随。拖动底部滑条可回看已记录的拍。重置清空记录并沿用当前种子。</p><p>工程自动保存在当前浏览器的 localStorage 中。清除站点数据会丢失本地副本，请下载重要工程留存。</p>'
+    '<p>0.2.0-dev · Rust / WebAssembly</p><p>Ctrl + Enter　编译入口文件<br>F5　运行 / 暂停　　F10　单拍<br>Ctrl + S　保存工程（ZIP / JSON）</p><p>编译只初始化节点。滚轮缩放时间轴，拖动平移，点击跳到该拍。定位按钮恢复跟随。拖动底部滑条可回看已记录的拍。重置清空记录并沿用当前种子。</p><p>工程自动保存在当前浏览器的 IndexedDB 中。清除站点数据会丢失本地副本，请下载重要工程留存。</p>'
   if (location.protocol === 'https:') {
     button(body, '下载离线版', 'download', () => {
       const link = document.createElement('a')
@@ -804,6 +827,7 @@ on('flat', () => {
 })
 let names = [],
   aliases = [],
+  layer = '',
   source = '',
   roots = 0,
   dirty = false
@@ -823,7 +847,7 @@ function clear() {
   loading = false
   usedFiles = null
   markFiles()
-  source = err = errorFile = ''
+  layer = source = err = errorFile = ''
   errorLine = 0
 }
 function invalidate() {
@@ -879,13 +903,18 @@ function compile(action = '') {
     }
     if (!frames.length) {
       const f = data.frame
-      initial = f.values
+      layer = f.layer
+      initial = [...f.values]
       source = f.flat
       usedFiles = new Set(f.used)
       markFiles()
       names = f.names
       roots = f.root
       aliases = f.aliases
+    }
+    for (const [name, value] of data.frame.added) {
+      names.push(name)
+      initial.push(value)
     }
     frames.push(data.frame)
     const limit = Math.min(
@@ -995,8 +1024,9 @@ function mark() {
     ],
   })
 }
+const valueAt = (frame, i) => frame.values[i] ?? initial[i]
 const diff = (n) =>
-  pos ? BigInt(frames[pos].values[n]) - BigInt(frames[pos - 1].values[n]) : 0n
+  pos ? BigInt(frames[pos].values[n]) - BigInt(valueAt(frames[pos - 1], n)) : 0n
 function renderPlayback(f) {
   $('state').textContent =
     err ||
@@ -1009,7 +1039,7 @@ function renderPlayback(f) {
           : f.status === '就绪' && pos
             ? '已暂停'
             : f.status)
-  $('state').title = err || '编译入口 · ' + entry
+  $('state').title = err || f?.divergence?.join(':') || '编译入口 · ' + entry
   $('state').className = err || f?.status === '零时间发散' ? 'error' : ''
   $('state').style.setProperty(
     '--tone',
@@ -1027,13 +1057,11 @@ function renderPlayback(f) {
 function render() {
   const f = frames[pos]
   renderPlayback(f)
-  $('mode').textContent =
-    Object.keys(files).length > 1 || /^\s*(@|USE\s*\()/m.test(files[entry])
-      ? 'HLT-Static'
-      : 'HLT-Core'
+  $('mode').textContent = layer
+  $('flat').title = layer === 'HLT-Dynamic' ? '递归工程无法静态展开' : '展开为 HLT-Core'
   $('flat').disabled = !source
   $('only').style.visibility =
-    names.length === roots || !f ? 'hidden' : 'visible'
+    !f || f.values.length === roots ? 'hidden' : 'visible'
   $('stats').textContent = (f?.tick ?? 0) + ' 拍　' + (f?.steps ?? 0) + ' 微步'
   $('seek').max = String(Math.max(frames.length - 1, 0))
   $('seek').value = pos
@@ -1049,7 +1077,7 @@ function render() {
   $('chart').classList.toggle('chosen', !table)
   $('table').classList.toggle('chosen', table)
   mark()
-  const n = f ? ($('root').checked ? roots : names.length) : 0
+  const n = f ? ($('root').checked ? roots : f.values.length) : 0
   $('count').textContent = f ? n : ''
   if (!n) {
     rowNames = null
@@ -1087,7 +1115,7 @@ function createRows(n) {
     .map(
       (name, i) =>
         '<tr><td title="' +
-        escape(titles[i].join(', ')) +
+        escape(titles[i].join(', ') || name) +
         '"><label><input type="checkbox" style="accent-color:' +
         tone(i) +
         '" ' +
@@ -1153,7 +1181,7 @@ function clampLeft(t) {
   )
 }
 function plot() {
-  const count = frames.length ? ($('root').checked ? roots : names.length) : 0
+  const count = frames.length ? ($('root').checked ? roots : frames[pos].values.length) : 0
   const indices = []
   for (let i = 0; i < count; i++)
     if (!hiddenNodes.has(names[i])) indices.push(i)
@@ -1194,7 +1222,7 @@ function plot() {
             '"><td>' +
             f.tick +
             '</td>' +
-            indices.map((i) => '<td>' + f.values[i] + '</td>').join('') +
+            indices.map((i) => '<td>' + valueAt(f, i) + '</td>').join('') +
             '</tr>',
         )
         .join('') +
@@ -1214,19 +1242,22 @@ function plot() {
   const windowFrames = frames.slice(offset, offset + visible + 1)
   for (let f of windowFrames)
     for (const i of indices)
-      if (BigInt(f.values[i]) > m) m = BigInt(f.values[i])
+      if (BigInt(valueAt(f, i)) > m) m = BigInt(valueAt(f, i))
   const top = 16,
     bottom = h - 25,
     last = visible
-  inset = m > 99999n ? 64 : 37
+  inset = m > 99999n ? 90 : m > 999n ? 50 : 37
   span = w - inset - 22
   const x = (j) => inset + (span * j) / (last || 1)
   const y = (v) =>
     bottom - (Number((BigInt(v) * 100000n) / m) / 100000) * (bottom - top)
-  const label = (v) =>
-    String(v).length > 5
-      ? String(v)[0] + 'e' + (String(v).length - 1)
-      : String(v)
+  const label = (v) => {
+    const digits = String(v)
+    if (digits.length <= 6) return digits
+    // Round three significant digits without converting the counter to Number.
+    const n = Math.round(Number(digits.slice(0, 4)) / 10)
+    return n === 1000 ? '1e' + digits.length : n / 100 + 'e' + (digits.length - 1)
+  }
   let g =
     '<svg xmlns="http://www.w3.org/2000/svg" style="cursor:crosshair;font:11px var(--mono)" fill="#8798ac">'
   const grid = Math.min(h < 120 ? 2 : 4, Number(m))
@@ -1264,9 +1295,9 @@ function plot() {
       '</text>'
   }
   for (const i of indices) {
-    let d = 'M' + x(0) + ' ' + y(windowFrames[0].values[i])
+    let d = 'M' + x(0) + ' ' + y(valueAt(windowFrames[0], i))
     for (let j = 1; j <= last; j++)
-      d += 'H' + x(j) + 'V' + y(windowFrames[j].values[i])
+      d += 'H' + x(j) + 'V' + y(valueAt(windowFrames[j], i))
     g +=
       '<path d="' +
       d +
@@ -1286,7 +1317,7 @@ function plot() {
         '<circle cx="' +
         x(pos - offset) +
         '" cy="' +
-        y(frames[pos].values[i]) +
+        y(valueAt(frames[pos], i)) +
         '" r="4" stroke="#19212b" stroke-width="1.4" fill="' +
         tone(i) +
         '"/>'
@@ -1364,7 +1395,21 @@ box.onlostpointercapture = () => {
   box.classList.remove('panning')
 }
 new ResizeObserver(plot).observe(box)
-load(store.current)
+document.body.inert = true
+openLibrary().catch(() => {
+  // Storage may be disabled. Keep legacy projects readable and warn on writes.
+  let legacy
+  try { legacy = JSON.parse(localStorage.getItem('hlt.playground.1')) } catch {}
+  failed.add('')
+  saveStatus()
+  return { projects: legacy?.projects || {}, current: legacy?.current,
+    save: async () => { throw Error() } }
+}).then((library) => {
+  store = library
+  const name = store.current
+  load(name && (store.projects[name] || demos[name]) ? name : '双路汇流')
+  document.body.inert = false
+})
 
 // Keep layout preferences separate from the portable HLT project.
 const workspace = document.querySelector('main')!

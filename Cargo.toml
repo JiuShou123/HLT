@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/hlt-core", "crates/hlt-cli", "crates/hlt-static"]
+members = ["crates/hlt-core", "crates/hlt-cli", "crates/hlt-static", "crates/hlt-dynamic", "crates/hlt"]
 resolver = "3"
 
 [workspace.package]

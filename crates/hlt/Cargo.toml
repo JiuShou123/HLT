@@ -1,0 +1,15 @@
+[package]
+name = "hlt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hlt-core = { path = "../hlt-core" }
+hlt-static = { path = "../hlt-static" }
+hlt-dynamic = { path = "../hlt-dynamic" }

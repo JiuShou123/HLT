@@ -86,6 +86,7 @@ struct Instance {
     site: Option<Origin>,
 }
 struct Builder<'a> {
+    recursive: bool,
     options: &'a Options,
     mode: Mode<'a>,
     inputs: Inputs,
@@ -210,6 +211,7 @@ impl Builder<'_> {
         while let Some(i) = parent {
             let (ancestor, prev) = &self.ancestry[i];
             if ancestor == file {
+                self.recursive = true;
                 return Err(format!("recursive expansion of {}", file.display()));
             }
             parent = *prev;
@@ -343,46 +345,12 @@ impl Builder<'_> {
             file: file.clone(),
             line,
         };
-        let mut lines = syntax::lines(&src).map_err(|e| located(&at(e.line), e.message))?;
-        let mut imports = HashMap::new();
-        let mut params = None;
-        let mut header = at(1);
-        for line in &mut lines {
-            let loc = at(line.number);
-            if let Some(spec) = directive(&line.text, "USE") {
-                let (name, path) =
-                    resolve(&file, spec, self.options).map_err(|e| located(&loc, e))?;
-                if let Some(old) = imports.insert(name.clone(), path.clone())
-                    && old != path
-                {
-                    return Err(located(&loc, format!("ambiguous import {name}")));
-                }
-            } else if let Some(list) = directive(&line.text, "@") {
-                if params.is_some() {
-                    return Err(located(&loc, "repeated interface declaration"));
-                }
-                let mut names = Vec::new();
-                let mut unique = HashSet::new();
-                if !list.is_empty() {
-                    for id in list.split(',').map(str::trim) {
-                        if !syntax::identifier(id) || id == "start" || !unique.insert(id) {
-                            return Err(located(
-                                &loc,
-                                format!("invalid or duplicate parameter {id}"),
-                            ));
-                        }
-                        names.push(id.to_owned());
-                    }
-                }
-                params = Some(names);
-                header = loc;
-            } else {
-                continue;
-            }
-            line.text = "".into();
-        }
-        lines.retain(|l| !l.text.is_empty());
-        let params = params.unwrap_or_default();
+        let Module {
+            lines,
+            imports,
+            params,
+            header,
+        } = parse_module(&file, &src, self.options)?;
         let actuals = if index == 0 {
             self.root_inputs(&params, &header)?
         } else {
@@ -505,7 +473,9 @@ impl Builder<'_> {
 
 /// Compile a closed file, including the strict entry used by expand.
 pub fn compile_file(path: &Path, options: &Options) -> Result<Expansion, String> {
-    compile_entry(path, options, Mode::Root).map(|(e, _)| e)
+    compile_entry(path, options, Mode::Root)
+        .map_err(EntryError::message)
+        .map(|(e, _)| e)
 }
 
 /// Supply positional or named values to the entry only. Ordinary calls
@@ -515,7 +485,9 @@ pub fn compile_with_args(
     options: &Options,
     args: &[String],
 ) -> Result<Expansion, String> {
-    compile_entry(path, options, Mode::Arguments(args)).map(|(e, _)| e)
+    compile_entry(path, options, Mode::Arguments(args))
+        .map_err(EntryError::message)
+        .map(|(e, _)| e)
 }
 
 pub enum Check {
@@ -525,18 +497,58 @@ pub enum Check {
 
 /// Inspect open interfaces without executing or reporting a synthetic state.
 pub fn check_file(path: &Path, options: &Options) -> Result<Check, String> {
-    let (e, info) = compile_entry(path, options, Mode::Inspect)?;
+    let (e, info) = compile_entry(path, options, Mode::Inspect).map_err(EntryError::message)?;
     Ok(match info {
         Some(i) => Check::Interface(i),
         None => Check::Program(e),
     })
 }
 
+/// Only lexical re-entry of an ancestor permits Dynamic routing.
+#[derive(Debug)]
+pub enum EntryError {
+    Recursive(String),
+    Invalid(String),
+}
+impl EntryError {
+    pub fn message(self) -> String {
+        match self {
+            Self::Recursive(s) | Self::Invalid(s) => s,
+        }
+    }
+}
+impl From<String> for EntryError {
+    fn from(s: String) -> Self {
+        Self::Invalid(s)
+    }
+}
+
+/// None inspects an open interface. Some binds one concrete entry.
+pub fn try_entry(
+    path: &Path,
+    options: &Options,
+    args: Option<&[String]>,
+) -> Result<Check, EntryError> {
+    let (exp, info) = compile_entry(path, options, args.map_or(Mode::Inspect, Mode::Arguments))?;
+    Ok(match info {
+        Some(i) => Check::Interface(i),
+        None => Check::Program(exp),
+    })
+}
+
+pub fn canonical_entry(path: &Path) -> Result<Rc<Path>, String> {
+    let file: Rc<Path> = path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .into();
+    Ok(file)
+}
+
 fn compile_entry(
     path: &Path,
     options: &Options,
     mode: Mode<'_>,
-) -> Result<(Expansion, Option<Interface>), String> {
+) -> Result<(Expansion, Option<Interface>), EntryError> {
     let source = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     // Preserve Core diagnostics, trace positions and memory use for a plain file.
     if !source.lines().any(|l| {
@@ -547,7 +559,7 @@ fn compile_entry(
                 .is_some_and(|s| s.trim_start().starts_with('('))
     }) {
         if matches!(mode,Mode::Arguments(args) if !args.is_empty()) {
-            return Err("file has no interface parameters".into());
+            return Err("file has no interface parameters".to_owned().into());
         }
         let program = hlt_core::compile(&source).map_err(|e| format!("{}: {e}", path.display()))?;
         return Ok((
@@ -560,10 +572,7 @@ fn compile_entry(
             None,
         ));
     }
-    let file: Rc<Path> = path
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .into();
+    let file = canonical_entry(path)?;
     let files = HashMap::from([(file.clone(), source.into())]);
     let b = build(file.clone(), options, mode, files)?;
     // During inference an alias of a symbolic parameter can have either
@@ -596,8 +605,9 @@ fn build<'a>(
     options: &'a Options,
     mode: Mode<'a>,
     files: HashMap<Rc<Path>, Rc<String>>,
-) -> Result<Builder<'a>, String> {
+) -> Result<Builder<'a>, EntryError> {
     let mut b = Builder {
+        recursive: false,
         mode,
         inputs: Inputs::default(),
         options,
@@ -612,7 +622,7 @@ fn build<'a>(
         root_aliases: 0..0,
     };
     if options.max_instances == 0 {
-        return Err("static instance limit exceeded".into());
+        return Err("static instance limit exceeded".to_string().into());
     }
     b.queue.push_back(Instance {
         file: file.clone(),
@@ -622,7 +632,13 @@ fn build<'a>(
         site: None,
     });
     while let Some(instance) = b.queue.pop_front() {
-        b.expand(instance)?;
+        if let Err(e) = b.expand(instance) {
+            return Err(if b.recursive {
+                EntryError::Recursive(e)
+            } else {
+                EntryError::Invalid(e)
+            });
+        }
     }
     Ok(b)
 }
@@ -639,4 +655,73 @@ fn finish(b: Builder<'_>) -> Result<Expansion, String> {
             aliases: b.root_aliases,
         }),
     })
+}
+
+/// Shared file directives. The two compilers differ in when calls are instantiated.
+pub struct Module<'a> {
+    pub lines: Vec<syntax::Line<'a>>,
+    pub params: Vec<String>,
+    pub imports: HashMap<String, Rc<Path>>,
+    pub header: Origin,
+}
+pub use entry::values as argument_values;
+
+pub fn parse_module<'a>(
+    file: &Rc<Path>,
+    src: &'a str,
+    options: &Options,
+) -> Result<Module<'a>, String> {
+    let at = |line| Origin {
+        file: file.clone(),
+        line,
+    };
+    let mut lines = syntax::lines(src).map_err(|e| located(&at(e.line), e.message))?;
+    let mut imports = HashMap::new();
+    let mut params = None;
+    let mut header = at(1);
+    for line in &mut lines {
+        let loc = at(line.number);
+        if let Some(spec) = directive(&line.text, "USE") {
+            let (name, path) = resolve(file, spec, options).map_err(|e| located(&loc, e))?;
+            if let Some(old) = imports.insert(name.clone(), path.clone())
+                && old != path
+            {
+                return Err(located(&loc, format!("ambiguous import {name}")));
+            }
+        } else if let Some(list) = directive(&line.text, "@") {
+            if params.is_some() {
+                return Err(located(&loc, "repeated interface declaration"));
+            }
+            let mut names = Vec::new();
+            let mut unique = HashSet::new();
+            if !list.is_empty() {
+                for id in list.split(',').map(str::trim) {
+                    if !syntax::identifier(id) || id == "start" || !unique.insert(id) {
+                        return Err(located(
+                            &loc,
+                            format!("invalid or duplicate parameter {id}"),
+                        ));
+                    }
+                    names.push(id.to_owned());
+                }
+            }
+            params = Some(names);
+            header = loc;
+        } else {
+            continue;
+        }
+        line.text = "".into();
+    }
+    lines.retain(|l| !l.text.is_empty());
+    let params = params.unwrap_or_default();
+
+    Ok(Module {
+        lines,
+        params,
+        imports,
+        header,
+    })
+}
+pub fn read_module(path: &Path, remaining: usize) -> Result<String, String> {
+    read_import(path, remaining)
 }

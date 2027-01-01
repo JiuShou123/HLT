@@ -127,6 +127,7 @@ pub fn node_bindings<'a>(
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut seen: std::collections::HashSet<_> = nodes.keys().copied().collect();
     let mut index = nodes.len();
+    let mut last_literal: Option<&str> = None;
     for d in decls {
         let Some(id) = d.name else { continue };
         if !identifier(id) || !seen.insert(id) {
@@ -135,7 +136,8 @@ pub fn node_bindings<'a>(
                 format!("invalid, reserved or repeated name {id}"),
             ));
         }
-        if natural(d.body) {
+        if last_literal.is_some_and(|b| std::ptr::eq(b, d.body)) || natural(d.body) {
+            last_literal = Some(d.body);
             nodes.insert(id, index);
             index += 1;
         } else if identifier(d.body) {

@@ -12,6 +12,7 @@ impl Random for System {
     }
 }
 /// Reproducible experimental source. The inner value is the current state.
+#[derive(Clone, Copy)]
 pub struct SplitMix64(pub u64);
 impl Random for SplitMix64 {
     fn word(&mut self) -> Result<u64, Fault> {
@@ -34,4 +35,17 @@ pub(super) fn choose(n: usize, rng: &mut dyn Random) -> Result<usize, Fault> {
         }
     }
     Err(Fault::Random)
+}
+
+/// Put a uniform subset in the prefix, preserving the caller's frontier order.
+pub fn select_winners(take: &mut [usize], wins: usize, rng: &mut dyn Random) -> Result<(), Fault> {
+    let count = take.len();
+    assert!(wins <= count);
+    if wins < count {
+        for i in 0..wins {
+            let j = i + choose(count - i, rng)?;
+            take.swap(i, j);
+        }
+    }
+    Ok(())
 }
